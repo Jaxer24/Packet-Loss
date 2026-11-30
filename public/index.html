@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Packet Loss</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="style.css?v=maze-layout-13">
+  <link rel="stylesheet" href="style.css?v=feedback-1">
 </head>
 <body>
   <audio id="backgroundMusic" src="EXITUS%20-%20Dark%20Techno%20Industrial%20-%20Copyright%20Free%20Music.mp3" loop preload="none"></audio>
@@ -85,6 +85,15 @@
       <button id="btnStart" class="hidden">Start match (host)</button>
       <button id="btnLeaveLobby" class="alt">Leave lobby</button>
       </div>
+      <div class="feedback">
+        <button id="btnFeedback" class="alt" type="button" aria-expanded="false" aria-controls="feedbackForm">Feedback</button>
+        <form id="feedbackForm" class="hidden">
+          <label for="feedbackMessage">Share your feedback with the developer (up to 1000 characters). Your username will be included:</label>
+          <textarea id="feedbackMessage" maxlength="1000" rows="4" required></textarea>
+          <button id="btnSubmitFeedback" type="submit">Send feedback</button>
+        </form>
+        <p id="feedbackStatus" role="status" aria-live="polite"></p>
+      </div>
     </div>
   </section>
 
@@ -129,6 +138,6 @@
   <script src="wall-destruction.js?v=1"></script>
   <script src="camera-visibility.js?v=1"></script>
   <script src="drawing.js?v=1"></script>
-  <script src="client.js?v=maze-layout-77"></script>
+  <script src="client.js?v=feedback-1"></script>
 </body>
 </html>

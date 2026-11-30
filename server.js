@@ -32,6 +32,7 @@ const database = createDatabase(DATABASE_URL);
 
 const app = express();
 app.set("trust proxy", 1); // hosts like Render terminate HTTPS at a proxy
+app.use("/api/feedback", express.json({ limit: "16kb" }));
 app.use(express.json({ limit: "2kb" }));
 const sessionMiddleware = session({
   name: "packetloss.sid",
@@ -118,6 +119,22 @@ app.get("/api/me", (req, res) => {
     return res.status(401).json({ error: "Not logged in." });
   }
   res.json({ username: req.session.username });
+});
+
+app.post("/api/feedback", async (req, res, next) => {
+  if (!req.session.username) {
+    return res.status(401).json({ error: "Not logged in." });
+  }
+  const { message } = req.body || {};
+  if (typeof message !== "string" || message.length > 1000 || !message.trim()) {
+    return res.status(400).json({ error: "Feedback must be 1-1000 characters." });
+  }
+  try {
+    await database.saveFeedback(req.session.username, message.trim());
+    res.status(201).json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
 });
 
 app.post("/api/logout", (req, res, next) => {

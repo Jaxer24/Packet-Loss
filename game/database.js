@@ -22,6 +22,14 @@ function createDatabase(connectionString) {
         )
       `);
       await pool.query('CREATE INDEX IF NOT EXISTS "IDX_session_expire" ON session (expire)');
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS feedback (
+          id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+          username text NOT NULL,
+          message text NOT NULL,
+          created_at timestamptz NOT NULL DEFAULT now()
+        )
+      `);
     },
     async createUser(username, passwordHash) {
       const result = await pool.query(
@@ -38,6 +46,12 @@ function createDatabase(connectionString) {
         [username.toLowerCase()],
       );
       return result.rows[0] || null;
+    },
+    async saveFeedback(username, message) {
+      await pool.query(
+        "INSERT INTO feedback (username, message) VALUES ($1, $2)",
+        [username, message],
+      );
     },
   };
 }

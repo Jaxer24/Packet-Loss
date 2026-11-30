@@ -192,6 +192,36 @@ $("btnLogout").onclick = async () => {
   await api("/api/logout").catch(() => {});
   location.reload();
 };
+$("btnFeedback").onclick = () => {
+  const open = $("feedbackForm").classList.toggle("hidden") === false;
+  $("btnFeedback").setAttribute("aria-expanded", String(open));
+  if (open) $("feedbackMessage").focus();
+};
+$("feedbackForm").onsubmit = async (event) => {
+  event.preventDefault();
+  const message = $("feedbackMessage").value;
+  const status = $("feedbackStatus");
+  status.textContent = "";
+  status.classList.remove("error");
+  if (!message.trim()) {
+    status.textContent = "Please enter your feedback.";
+    status.classList.add("error");
+    return;
+  }
+  $("btnSubmitFeedback").disabled = true;
+  $("feedbackMessage").readOnly = true;
+  try {
+    await api("/api/feedback", { message });
+    $("feedbackMessage").value = "";
+    status.textContent = "Thank you for your feedback!";
+  } catch (e) {
+    status.textContent = e.message;
+    status.classList.add("error");
+  } finally {
+    $("btnSubmitFeedback").disabled = false;
+    $("feedbackMessage").readOnly = false;
+  }
+};
 $("joinRed").onclick = () => send({ t: "team", team: "red" });
 $("joinBlue").onclick = () => send({ t: "team", team: "blue" });
 $("btnStart").onclick = () => send({ t: "start" });
