@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Packet Loss</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="style.css?v=touch-26">
+  <link rel="stylesheet" href="style.css?v=touch-28">
 </head>
 <body>
   <audio id="backgroundMusic" src="EXITUS%20-%20Dark%20Techno%20Industrial%20-%20Copyright%20Free%20Music.mp3" loop preload="none"></audio>
@@ -118,7 +118,10 @@
     <div id="log" role="log" aria-live="polite" aria-label="Game notifications"></div>
     <div id="hint" aria-label="Contextual controls"></div>
     <aside id="tutorial" class="hidden" aria-label="Tutorial">
-      <div id="tutorialProgress" class="hud-heading"></div>
+      <div class="tutorial-header">
+        <div id="tutorialProgress" class="hud-heading"></div>
+        <button id="tutorialCollapse" class="alt small" type="button" aria-expanded="true">Hide</button>
+      </div>
       <h3 id="tutorialTitle"></h3>
       <p id="tutorialText"></p>
       <div class="tutorial-actions">
@@ -136,7 +139,6 @@
         <div id="touchActions">
           <button id="touchItem" type="button" aria-label="Cycle equipment"></button>
           <button id="touchPad" type="button" class="hidden"></button>
-          <button id="touchDash" type="button" class="hidden">Dash</button>
           <button id="touchContext" type="button">Action</button>
         </div>
         <div id="touchAimJoystick" role="application" aria-label="Aim joystick; push fully to use item"><span id="touchAimStick"></span></div>
@@ -173,7 +175,7 @@
   <script src="wall-destruction.js?v=1"></script>
   <script src="camera-visibility.js?v=1"></script>
   <script src="drawing.js?v=1"></script>
-  <script src="client.js?v=touch-26"></script>
+  <script src="client.js?v=touch-28"></script>
 </body>
 </html>
 
