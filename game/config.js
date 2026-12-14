@@ -68,7 +68,7 @@ module.exports = {
   pistolReloadSeconds: 1.2,
   smgReloadSeconds: 1.8,
   maxGrenades: 5,
-  pistolDamage: 2,
+  pistolDamage: 4,
   smgDamage: 1,
   pistolRecoilResetSeconds: 0.55,
   pistolMovingSpread: 0.075,
