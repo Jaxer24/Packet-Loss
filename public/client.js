@@ -672,6 +672,14 @@ function trackSnapshotPositions(s) {
 }
 
 function smoothSnapshot() {
+  // Bullets fly in straight lines, so advance them from the snapshot using their velocity.
+  const flight = Math.min(0.06, (performance.now() - positionsAt) / 1000);
+  for (const b of snap.bullets || []) {
+    if (b.vx === undefined) continue;
+    if (b.bx === undefined) { b.bx = b.x; b.by = b.y; }
+    b.x = b.bx + b.vx * flight;
+    b.y = b.by + b.vy * flight;
+  }
   const t = Math.min(1, (performance.now() - positionsAt) / SNAPSHOT_MS);
   if (t >= 1) return;
   for (const [key, e] of snapshotEntities(snap)) {
@@ -888,7 +896,10 @@ function beginCanvasPointer(e) {
     mouse.down = false;
     return;
   }
-  if (myTeam !== "spectator") mouse.down = true;
+  if (myTeam !== "spectator") {
+    mouse.down = true;
+    sendInput(true);
+  }
 }
 cv.addEventListener("mousedown", beginCanvasPointer);
 
@@ -1557,6 +1568,8 @@ function startMinigame(message) {
     message.difficulty || 0,
     isTouchMode(),
   );
+  // The extraction window is small, so give its maze a wider path.
+  if (message.purpose === "extraction") minigame.game.mazeRadius = 22;
   $("minigameProgress").classList.toggle("hidden", message.purpose !== "extraction");
   $("cmTimer").classList.remove("hidden", "timer-invisible");
   $("counter").classList.toggle("extraction-overlay", message.purpose === "extraction");

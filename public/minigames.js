@@ -130,9 +130,9 @@ class MouseMinigame {
         if (!this.onMazePath(point)) return this.end(false, "Your cursor left the maze path.");
         if (this.onMazeTrail(point, trail)) return this.end(false, "Your cursor touched the red trail.");
         let target = this.maze[this.mazeIndex + 1];
-        // The inside edge of a 30-pixel path can pass sqrt(2) * 15 from a corner.
+        // The inside edge of the path can pass sqrt(2) * its radius from a corner.
         while (target && Math.hypot(point.x - target.x, point.y - target.y) <=
-            (this.mazeIndex === this.maze.length - 2 ? 10 : Math.SQRT2 * 15)) {
+            (this.mazeIndex === this.maze.length - 2 ? 10 : Math.SQRT2 * this.mazeRadius)) {
           this.mazeIndex++;
           target = this.maze[this.mazeIndex + 1];
         }
@@ -182,17 +182,17 @@ class MouseMinigame {
   }
 
   onMazePath(point) {
-    return this.onMazeTrail(point, this.maze);
+    return this.onMazeTrail(point, this.maze, this.mazeRadius);
   }
 
-  onMazeTrail(point, path) {
+  onMazeTrail(point, path, radius = MAZE_PATH_RADIUS) {
     return path.slice(1).some((end, i) => {
       const start = path[i];
       const dx = end.x - start.x, dy = end.y - start.y;
       const length = dx * dx + dy * dy;
       const t = length === 0 ? 0
         : Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / length));
-      return Math.hypot(point.x - start.x - t * dx, point.y - start.y - t * dy) <= MAZE_PATH_RADIUS;
+      return Math.hypot(point.x - start.x - t * dx, point.y - start.y - t * dy) <= radius;
     });
   }
 
