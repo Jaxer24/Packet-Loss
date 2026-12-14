@@ -2486,15 +2486,8 @@ function updateHud() {
 }
 
 // The animation loop renders the most recent snapshot; networking runs independently.
-let lastDrawAt = 0;
 function frame() {
   requestAnimationFrame(frame);
-  // Touch devices draw at ~30fps, matching the server tick rate.
-  if (isTouchMode()) {
-    const now = performance.now();
-    if (now - lastDrawAt < 28) return;
-    lastDrawAt = now;
-  }
   if (!snap || !map || $("game").classList.contains("hidden")) {
     return;
   }
