@@ -153,5 +153,24 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 #counter.transparent-minigame .minigame-card { background: rgba(18, 25, 35, 0.4); }
 #counter.transparent-minigame.opaque-counterhack .minigame-card { background: #121923; }
 #minigameCanvas { position: static; display: block; width: 100%; height: auto; aspect-ratio: 5 / 3; border: 1px solid #5ab0ff; cursor: crosshair; touch-action: none; }
+#touchControls { display: none; }
+#game.touch-mode #cv { touch-action: none; }
+#game.touch-mode #touchControls { display: block; position: fixed; inset: 0; z-index: 3; pointer-events: none; }
+#game.touch-mode #touchJoystick { position: absolute; left: 12px; bottom: 12px; width: 110px; height: 110px; border: 2px solid #a9bfce; border-radius: 50%; background: #101c2dbb; touch-action: none; pointer-events: auto; }
+#touchStick { position: absolute; left: 50%; top: 50%; width: 42px; height: 42px; transform: translate(-50%, -50%); border: 1px solid #fff; border-radius: 50%; background: #5ab0ff99; }
+#touchActions { position: absolute; right: 8px; bottom: 8px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; width: min(250px, 42vw); pointer-events: none; }
+#touchActions button { min-height: 42px; padding: 7px 9px; background: #253f59e8; border: 1px solid #718196; touch-action: none; pointer-events: auto; }
+#touchActions button[aria-pressed="true"] { background: #1f8f5f; border-color: #9fffd0; }
+#game.touch-mode #bottomLeftHud { left: 130px; }
+#game.touch-mode #hint { bottom: 94px; max-width: 48vw; }
+#game.touch-mode #blueRadarControls { bottom: 110px; }
+#game.touch-mode.extraction-active #touchActions { left: 12px; right: auto; bottom: 128px; width: 110px; justify-content: center; }
+#game.touch-mode.extraction-active .extraction-overlay { padding: 45px 6px 6px; }
+#game.touch-mode.extraction-active .minigame-card { width: min(390px, calc(100vw - 142px)); max-height: calc(100vh - 50px); padding: 8px; }
+#game.touch-mode .minigame-card { font-size: 13px; padding: 8px; }
+#game.touch-mode .minigame-card h2 { font-size: 16px; margin: 0 0 4px; }
+#game.touch-mode .minigame-card p { margin: 4px 0; }
+#game.touch-mode #minigameCanvas { width: auto; height: min(240px, max(80px, calc(100vh - 200px)), calc(60vw - 30px)); max-width: 100%; margin: auto; }
+#game.touch-mode.extraction-active #minigameCanvas { height: min(240px, max(70px, calc(100vh - 240px)), calc(60vw - 100px)); }
 /* Keep the centered minigame card still when an objective game's timer disappears. */
 #cmTimer.timer-invisible { visibility: hidden; }

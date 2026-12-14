@@ -20,6 +20,8 @@ class MouseMinigame {
     this.started = performance.now();
     this.playStarted = null;
     this.pointer = null;
+    this.pointerId = null;
+    this.pointerType = null;
     this.ended = false;
     this.finishBased = FINISH_MINIGAMES.has(type);
     this.completedMazes = 0;
@@ -42,8 +44,11 @@ class MouseMinigame {
     this.routeIndex = 0;
     this.onMove = this.onMove.bind(this);
     this.onDown = this.onDown.bind(this);
+    this.onPointerEnd = this.onPointerEnd.bind(this);
     canvas.addEventListener("pointerdown", this.onDown);
     window.addEventListener("pointermove", this.onMove);
+    window.addEventListener("pointerup", this.onPointerEnd);
+    window.addEventListener("pointercancel", this.onPointerEnd);
   }
 
   createMaze(start) {
@@ -89,12 +94,14 @@ class MouseMinigame {
     if (this.type === "maze") this.createMaze(position);
     if (this.type === "orbit") this.orbitOrigin = position;
     if (this.type === "scanner") this.scannerOrigin = position;
+    this.pointerId = event.pointerId;
+    this.pointerType = event.pointerType;
     this.pointer = position;
     this.beginPlaying();
   }
 
   onMove(event) {
-    if (this.ended || this.playStarted === null) return;
+    if (this.ended || this.playStarted === null || event.pointerId !== this.pointerId) return;
     const next = this.eventPosition(event);
     if (this.type !== "maze") {
       next.x = Math.max(0, Math.min(this.canvas.width, next.x));
@@ -140,6 +147,12 @@ class MouseMinigame {
           }
         }
       }
+    }
+  }
+
+  onPointerEnd(event) {
+    if (!this.ended && this.pointerType === "touch" && event.pointerId === this.pointerId) {
+      this.end(false, "Keep your finger on the challenge until it finishes.");
     }
   }
 
@@ -203,11 +216,17 @@ class MouseMinigame {
       : "Time ran out before the challenge was completed.";
   }
 
-  end(success, reason = "") {
-    if (this.ended) return;
+  destroy() {
     this.ended = true;
     this.canvas.removeEventListener("pointerdown", this.onDown);
     window.removeEventListener("pointermove", this.onMove);
+    window.removeEventListener("pointerup", this.onPointerEnd);
+    window.removeEventListener("pointercancel", this.onPointerEnd);
+  }
+
+  end(success, reason = "") {
+    if (this.ended) return;
+    this.destroy();
     this.finish(success, reason);
   }
 

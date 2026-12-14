@@ -53,7 +53,9 @@ let disposalLine = null;
 let lastAim = 0; // last shooter-view aim angle (kept while a radar is open)
 const keys = {};
 const mouse = { x: 0, y: 0, down: false };
+const touch = { moveX: 0, moveY: 0, joystick: null, canvas: null, run: false, hack: false };
 const disp = {}; // smoothed display positions, keyed by entity
+if (matchMedia("(pointer: coarse)").matches) $("game").classList.add("touch-mode");
 
 const tutorialSteps = {
   red: [
@@ -75,6 +77,21 @@ const tutorialSteps = {
     ["Watch the match", "The HUD shows your security resources, time, and server progress. Use the radar to track detected hackers and respond when an extraction starts."],
   ],
 };
+const touchTutorialText = {
+  red: {
+    "Move and fight": "Use the joystick to move and the Run button to run. Touch and hold the game view to aim and use your item. Use Next item to switch equipment.",
+    "Guns and noise": "Use Next item to select the pistol or SMG, then touch and hold the game view to fire. Gunshots mark your location for Blue and draw nearby guards. Tap Action to reload.",
+    "Knife": "Use Next item to select the knife, then touch the game view to swing at close range. It makes no gunshot noise, but guards can still see you.",
+    "Grenades": "Use Next item to select a grenade, then touch the game view to throw it. The blast damages nearby players and guards, makes noise, and destroys nearby wall sections for the rest of the match. Doors are not destroyed.",
+    "Teleport and armor": "Use Next item to select the teleport pad. Touch the game view to place it, then touch again to return. Armor absorbs damage. In this tutorial you start with all equipment, and get it back when you respawn.",
+    "Radar and devices": "Tap Radar to open the map. Tap a device on radar, or tap Hack and then a nearby device in character view. Hacks use shared charges that recharge.",
+    "Extract a server": "Get close to a server and tap it on radar, or tap Hack and then the server. Keep a finger on each challenge while it runs; use another finger on the joystick to move. Interrupted progress is saved.",
+    "Survive": "Walk over lockers for supplies. Tap Action near a corpse to steal a nametag, or hold it to dispose of the body. If you die, wait to respawn or tap a spawn point for an early-reboot challenge.",
+  },
+  blue: {
+    "Radar and guards": "Tap a guard on radar to possess it. Use the joystick to move and touch the game view to aim and fire. Tap Release to return to radar.",
+  },
+};
 let tutorialStep = 0;
 let tutorialMode = null;
 function renderTutorial() {
@@ -85,7 +102,9 @@ function renderTutorial() {
   }
   $("tutorialProgress").textContent = `${myTeam.toUpperCase()} tutorial ${tutorialStep + 1} / ${steps.length}`;
   $("tutorialTitle").textContent = steps[tutorialStep][0];
-  $("tutorialText").textContent = steps[tutorialStep][1];
+  const [title, text] = steps[tutorialStep];
+  $("tutorialText").textContent = $("game").classList.contains("touch-mode")
+    ? (touchTutorialText[myTeam][title] || text) : text;
   $("tutorialBack").disabled = tutorialStep === 0;
   $("tutorialNext").textContent = tutorialStep === steps.length - 1
     ? (myTeam === "red" ? "Move to Blue tutorial" : "Finish tutorial")
@@ -460,6 +479,7 @@ function onMessage(m) {
       radarView = null;
       panDrag = null;
       mouse.down = false;
+      resetTouchControls();
       for (const key in keys) keys[key] = false;
     }
     if (myTeam === "red" && m.me.alive) {
@@ -515,6 +535,7 @@ function resetMatchControls() {
   closeMinigame();
   respawnStarting = false;
   respawnSpawn = null;
+  resetTouchControls();
 }
 
 function renderSpectatorButton() {
@@ -581,6 +602,34 @@ fetch("/api/me").then(async (r) => {
 
 // ---------- input ----------
 // Keyboard and mouse events update local controls; the interval below sends them to the server.
+function beginContextAction() {
+  if (!snap || minigame) return;
+  spaceCorpseAction = null;
+  if (myTeam === "red" && snap.me.alive) {
+    disposalLine = DISPOSAL_MESSAGES[Math.floor(Math.random() * DISPOSAL_MESSAGES.length)];
+    const corpse = nearest((snap.corpses || []).filter((item) => item.k === "guard" && !item.inv), snap.me.x, snap.me.y, 60);
+    spaceCorpseAction = corpse ? (corpse.tag ? "steal" : "dispose") : null;
+    if (spaceCorpseAction === "steal") act("steal");
+  }
+  const canControlCharacter = myTeam === "red" ? snap.me.alive : myTeam === "blue" && snap.me.possessed;
+  if (canControlCharacter && !isRadar() && !spaceCorpseAction) act("reload");
+}
+
+function toggleRadar() {
+  if (!snap || minigame) return;
+  touch.hack = false;
+  mouse.down = false;
+  if (myTeam === "red" || myTeam === "spectator") {
+    if (myTeam === "red" && !snap.me.alive) return;
+    redRadar = !redRadar;
+    radarView = null;
+    panDrag = null;
+  } else if (myTeam === "blue") {
+    bluePlacement = null;
+    act("view");
+  }
+}
+
 addEventListener("keydown", (e) => {
   if (e.target && ($("musicControls").contains(e.target) || $("tutorial").contains(e.target))) return;
   if (minigame) {
@@ -602,13 +651,7 @@ addEventListener("keydown", (e) => {
     keys[e.code] = true;
     return;
   }
-  if (e.code === "Space" && !keys.Space && snap && myTeam === "red") {
-    disposalLine = DISPOSAL_MESSAGES[Math.floor(Math.random() * DISPOSAL_MESSAGES.length)];
-    const corpse = nearest((snap.corpses || []).filter((item) => item.k === "guard" && !item.inv), snap.me.x, snap.me.y, 60);
-    spaceCorpseAction = corpse && corpse.k === "guard" && !corpse.inv
-      ? (corpse.tag ? "steal" : "dispose") : null;
-    if (spaceCorpseAction === "steal") act("steal");
-  }
+  if (e.code === "Space" && !keys.Space) beginContextAction();
   keys[e.code] = true;
   if (!snap) {
     return;
@@ -616,7 +659,6 @@ addEventListener("keydown", (e) => {
   const canControlCharacter = myTeam === "red" ? snap.me.alive : snap.me.possessed;
   const weaponKeys = { Digit1: "pistol", Digit2: "smg", Digit3: "grenade", Digit4: "pad", Digit5: "knife" };
   if (canControlCharacter && !isRadar() && e.code === "Space" && !spaceCorpseAction) {
-    act("reload");
     return;
   }
   if (canControlCharacter && !isRadar() && weaponKeys[e.code]) {
@@ -627,16 +669,15 @@ addEventListener("keydown", (e) => {
   }
   if (myTeam === "red" || myTeam === "spectator") {
     if (myTeam === "red" && !snap.me.alive) return;
-    if (e.code === "Tab" || e.code === "Escape") {
-      redRadar = e.code === "Tab" ? !redRadar : false;
+    if (e.code === "Tab") {
+      toggleRadar();
+    } else if (e.code === "Escape") {
+      redRadar = false;
       radarView = null;
       panDrag = null;
     }
   } else if (myTeam === "blue") {
-    if (e.code === "Tab") {
-      bluePlacement = null;
-      act("view");
-    }
+    if (e.code === "Tab") toggleRadar();
   }
 });
 addEventListener("keyup", (e) => {
@@ -644,16 +685,21 @@ addEventListener("keyup", (e) => {
   if (e.key === "Shift") keys.Shift = false;
   if (e.code === "Space") spaceCorpseAction = null;
 });
-addEventListener("blur", () => {
+function releaseControls() {
   for (const k in keys) {
     keys[k] = false;
   }
   mouse.down = false;
   panDrag = null;
   spaceCorpseAction = null;
+  resetTouchControls();
   if (minigame) finishMinigame(false, "The game window lost focus.");
+}
+addEventListener("blur", releaseControls);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) releaseControls();
 });
-cv.addEventListener("mousemove", (e) => {
+function moveCanvasPointer(e) {
   mouse.x = e.clientX;
   mouse.y = e.clientY;
   if (panDrag && radarView) {
@@ -666,14 +712,15 @@ cv.addEventListener("mousemove", (e) => {
       radarView.oy = panDrag.oy + (e.clientY - panDrag.y);
     }
   }
-});
+}
+cv.addEventListener("mousemove", moveCanvasPointer);
 // A short press on the radar is a click; dragging pans instead of triggering an action.
-addEventListener("mouseup", (e) => {
-  if (e.button === 0) {
+function endCanvasPointer(e, cancelled = false) {
+  if (e.button === 0 || cancelled) {
     mouse.down = false;
     const gesture = panDrag;
     panDrag = null;
-    if (gesture && !gesture.moved && !gesture.zoomed && e.target === cv && isRadar()) {
+    if (!cancelled && gesture && !gesture.moved && !gesture.zoomed && e.target === cv && isRadar()) {
       if (myTeam === "red") {
         if (!snap.me.alive) respawnClick(gesture.world);
         else hackClick(gesture.world);
@@ -682,9 +729,10 @@ addEventListener("mouseup", (e) => {
       }
     }
   }
-});
+}
+addEventListener("mouseup", endCanvasPointer);
 cv.addEventListener("contextmenu", (e) => e.preventDefault());
-cv.addEventListener("mousedown", (e) => {
+function beginCanvasPointer(e) {
   mouse.x = e.clientX;
   mouse.y = e.clientY;
   if (!snap) {
@@ -736,8 +784,166 @@ cv.addEventListener("mousedown", (e) => {
     return;
   }
   if (myTeam !== "spectator") mouse.down = true;
+}
+cv.addEventListener("mousedown", beginCanvasPointer);
+
+function resetTouchControls() {
+  touch.moveX = 0;
+  touch.moveY = 0;
+  touch.joystick = null;
+  touch.canvas = null;
+  touch.run = false;
+  touch.hack = false;
+  mouse.down = false;
+  panDrag = null;
+  spaceCorpseAction = null;
+  $("touchStick").style.transform = "";
+  $("touchRun").setAttribute("aria-pressed", "false");
+  $("touchHack").setAttribute("aria-pressed", "false");
+}
+
+function moveTouchJoystick(e) {
+  const rect = $("touchJoystick").getBoundingClientRect();
+  const radius = Math.min(rect.width, rect.height) * 0.4;
+  let x = e.clientX - rect.left - rect.width / 2;
+  let y = e.clientY - rect.top - rect.height / 2;
+  const distance = Math.hypot(x, y);
+  const scale = distance > radius ? radius / distance : 1;
+  x *= scale;
+  y *= scale;
+  touch.moveX = distance < radius * 0.12 ? 0 : x / radius;
+  touch.moveY = distance < radius * 0.12 ? 0 : y / radius;
+  $("touchStick").style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+}
+
+$("touchJoystick").addEventListener("pointerdown", (e) => {
+  if (touch.joystick !== null) return;
+  e.preventDefault();
+  touch.joystick = e.pointerId;
+  e.currentTarget.setPointerCapture(e.pointerId);
+  moveTouchJoystick(e);
 });
+$("touchJoystick").addEventListener("pointermove", (e) => {
+  if (e.pointerId === touch.joystick) moveTouchJoystick(e);
+});
+function releaseTouchJoystick(e) {
+  if (e.pointerId !== touch.joystick) return;
+  touch.joystick = null;
+  touch.moveX = 0;
+  touch.moveY = 0;
+  $("touchStick").style.transform = "";
+}
+$("touchJoystick").addEventListener("pointerup", releaseTouchJoystick);
+$("touchJoystick").addEventListener("pointercancel", releaseTouchJoystick);
+$("touchJoystick").addEventListener("lostpointercapture", releaseTouchJoystick);
+
+cv.addEventListener("pointerdown", (e) => {
+  if (e.pointerType !== "touch" || touch.canvas !== null || !snap) return;
+  e.preventDefault();
+  $("game").classList.add("touch-mode");
+  if (minigame) return;
+  if (touch.hack && !isRadar()) {
+    const point = toWorld(e.clientX, e.clientY);
+    if (myTeam === "red") {
+      if (!hackClick(point)) toast("Tap a nearby device or server to hack it.");
+    } else if (myTeam === "blue" && snap.me.guard) {
+      const target = blueShooterCounterTarget(point);
+      if (target) act(target.kind, { id: target.id });
+      else toast("Tap a hacked device or extracting server.");
+    }
+    touch.hack = false;
+    return;
+  }
+  touch.canvas = e.pointerId;
+  cv.setPointerCapture(e.pointerId);
+  beginCanvasPointer(e);
+});
+cv.addEventListener("pointermove", (e) => {
+  if (e.pointerType === "touch" && e.pointerId === touch.canvas) {
+    e.preventDefault();
+    moveCanvasPointer(e);
+  }
+});
+function releaseTouchCanvas(e) {
+  if (e.pointerId !== touch.canvas) return;
+  e.preventDefault();
+  touch.canvas = null;
+  endCanvasPointer(e, e.type !== "pointerup");
+}
+cv.addEventListener("pointerup", releaseTouchCanvas);
+cv.addEventListener("pointercancel", releaseTouchCanvas);
+cv.addEventListener("lostpointercapture", releaseTouchCanvas);
+
+function bindTouchAction(id, action) {
+  const button = $(id);
+  let suppressClickUntil = 0;
+  button.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch" || button.disabled) return;
+    e.preventDefault();
+    suppressClickUntil = performance.now() + 800;
+    action();
+  });
+  button.addEventListener("click", (e) => {
+    if (e.detail !== 0 && performance.now() < suppressClickUntil) return;
+    action();
+  });
+}
+bindTouchAction("touchRadar", toggleRadar);
+bindTouchAction("touchHack", () => {
+  touch.hack = !touch.hack;
+  mouse.down = false;
+  toast(touch.hack ? "Tap a device or server to hack it." : "Hack selection cancelled.");
+});
+bindTouchAction("touchRun", () => { touch.run = !touch.run; });
+bindTouchAction("touchItem", () => {
+  if (!snap || minigame || isRadar()) return;
+  const entity = myTeam === "red" ? snap.me : myTeam === "blue" ? snap.me.guard : null;
+  const items = heldEquipment(entity);
+  if (!items.length) return;
+  const current = items.indexOf(entity.cur);
+  equipmentWheelSelection = items[(current + 1) % items.length];
+  equipmentWheelUntil = performance.now() + 700;
+  act("weapon_select", { weapon: equipmentWheelSelection });
+});
+$("touchContext").addEventListener("pointerdown", (e) => {
+  e.preventDefault();
+  e.currentTarget.setPointerCapture(e.pointerId);
+  beginContextAction();
+});
+function releaseTouchContext() { spaceCorpseAction = null; }
+$("touchContext").addEventListener("pointerup", releaseTouchContext);
+$("touchContext").addEventListener("pointercancel", releaseTouchContext);
+$("touchContext").addEventListener("lostpointercapture", releaseTouchContext);
+
 // Follow mode zooms around the player; manual mode zooms around the pointer.
+function zoomRadar(direction, clientX, clientY) {
+  if (!radarView) return;
+  const v = radarView;
+  const s = Math.max(v.s0, Math.min(v.s0 * 8, v.s * (direction < 0 ? 1.15 : 1 / 1.15)));
+  const focus = (myTeam === "red" && snap.me.alive) || myTeam === "spectator" ? snap.me
+    : myTeam === "blue" && snap.me.possessed ? snap.me.guard : null;
+  const followPlayer = v.follow && focus;
+  const wx = followPlayer ? focus.x : (clientX - v.ox) / v.s;
+  const wy = followPlayer ? focus.y : (clientY - v.oy) / v.s;
+  const anchorX = followPlayer ? cv.width / 2 : clientX;
+  const anchorY = followPlayer ? cv.height / 2 : clientY;
+  v.s = s;
+  v.ox = anchorX - wx * s;
+  v.oy = anchorY - wy * s;
+  if (followPlayer) {
+    v.followX = focus.x;
+    v.followY = focus.y;
+  }
+  if (panDrag) {
+    panDrag.zoomed = true;
+    panDrag.x = clientX;
+    panDrag.y = clientY;
+    panDrag.ox = v.ox;
+    panDrag.oy = v.oy;
+  }
+}
+bindTouchAction("touchZoomIn", () => zoomRadar(-1, cv.width / 2, cv.height / 2));
+bindTouchAction("touchZoomOut", () => zoomRadar(1, cv.width / 2, cv.height / 2));
 cv.addEventListener(
   "wheel",
   (e) => {
@@ -759,29 +965,7 @@ cv.addEventListener(
     }
     if (!radarView) return;
     e.preventDefault();
-    const v = radarView;
-    const s = Math.max(v.s0, Math.min(v.s0 * 8, v.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
-    const focus = (myTeam === "red" && snap.me.alive) || myTeam === "spectator" ? snap.me
-      : myTeam === "blue" && snap.me.possessed ? snap.me.guard : null;
-    const followPlayer = v.follow && focus;
-    const wx = followPlayer ? focus.x : (e.clientX - v.ox) / v.s;
-    const wy = followPlayer ? focus.y : (e.clientY - v.oy) / v.s;
-    const anchorX = followPlayer ? cv.width / 2 : e.clientX;
-    const anchorY = followPlayer ? cv.height / 2 : e.clientY;
-    v.s = s;
-    v.ox = anchorX - wx * s;
-    v.oy = anchorY - wy * s;
-    if (followPlayer) {
-      v.followX = focus.x;
-      v.followY = focus.y;
-    }
-    if (panDrag) {
-      panDrag.zoomed = true;
-      panDrag.x = e.clientX;
-      panDrag.y = e.clientY;
-      panDrag.ox = v.ox;
-      panDrag.oy = v.oy;
-    }
+    zoomRadar(e.deltaY, e.clientX, e.clientY);
   },
   { passive: false },
 );
@@ -799,17 +983,20 @@ setInterval(() => {
   if (!snap || !map) {
     return;
   }
+  const mx = Math.max(-1, Math.min(1, touch.moveX + ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0)));
+  const my = Math.max(-1, Math.min(1, touch.moveY + ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - ((keys.KeyW || keys.ArrowUp) ? 1 : 0)));
+  const run = touch.run || !!(keys.ShiftLeft || keys.ShiftRight || keys.Shift);
   if (minigame) {
     const moving = minigame.purpose === "extraction";
     const self = myTeam === "red" || myTeam === "spectator" ? snap.me : snap.me.guard;
     send({
       t: "input",
-      mx: moving ? ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0) : 0,
-      my: moving ? ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - ((keys.KeyW || keys.ArrowUp) ? 1 : 0) : 0,
+      mx: moving ? mx : 0,
+      my: moving ? my : 0,
       ax: self ? self.x + Math.cos(lastAim) * 100 : 0,
       ay: self ? self.y + Math.sin(lastAim) * 100 : 0,
       fire: false, use: false, dispose: false,
-      run: moving && !!(keys.ShiftLeft || keys.ShiftRight || keys.Shift),
+      run: moving && run,
     });
     return;
   }
@@ -825,14 +1012,14 @@ setInterval(() => {
   } // don't turn the character while on the radar
   send({
     t: "input",
-    mx: ((keys.KeyD || keys.ArrowRight) ? 1 : 0) - ((keys.KeyA || keys.ArrowLeft) ? 1 : 0),
-    my: ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - ((keys.KeyW || keys.ArrowUp) ? 1 : 0),
+    mx,
+    my,
     ax,
     ay,
     fire: mouse.down && canShoot,
     use: false,
     dispose: myTeam === "red" && spaceCorpseAction === "dispose",
-    run: !!(keys.ShiftLeft || keys.ShiftRight || keys.Shift),
+    run,
   });
 }, 33);
 
@@ -1006,6 +1193,8 @@ function startMinigame(message) {
     for (const key in keys) keys[key] = false;
   }
   mouse.down = false;
+  touch.canvas = null;
+  panDrag = null;
   const instructions = {
     flappy: "Fly through the blue gates.",
     maze: "Click anywhere to start, then complete 2 mazes while avoiding the advancing lava trail.",
@@ -1015,17 +1204,27 @@ function startMinigame(message) {
     orbit: "Keep the cursor inside the moving blue orbit ring.",
     scanner: "Stay inside the moving green scanner zone.",
   };
+  const touchInstructions = {
+    flappy: "Fly through the blue gates.",
+    maze: "Follow both paths; avoid the red trail.",
+    meteors: "Avoid the falling meteors.",
+    pacman: "Collect the yellow dots; avoid the ghosts.",
+    routing: "Trace the numbered nodes in order twice.",
+    orbit: "Stay inside the moving blue ring.",
+    scanner: "Stay inside the moving green zone.",
+  };
   $("minigameTitle").textContent = message.purpose === "respawn" ? "RESPAWN"
     : message.purpose === "extraction" ? "EXTRACT " + message.server : "COUNTERHACK";
   $("minigameTitle").textContent += " - " + {
     flappy: "FLAPPY", maze: "MAZE", meteors: "METEORS", pacman: "GHOST RUN",
     routing: "ROUTING", orbit: "ORBIT LOCK", scanner: "SCANNER",
   }[message.game];
-  $("minigameInstructions").textContent = instructions[message.game];
-  if (message.purpose === "extraction") {
-    $("minigameInstructions").textContent += " Move with WASD while playing.";
-  } else if (message.purpose === "respawn") {
-    $("minigameInstructions").textContent += "";
+  if ($("game").classList.contains("touch-mode")) {
+    $("minigameInstructions").textContent = touchInstructions[message.game] +
+      (message.purpose === "extraction" ? " Hold here; move with the joystick." : " Keep your finger down.");
+  } else {
+    $("minigameInstructions").textContent = instructions[message.game] +
+      (message.purpose === "extraction" ? " Move with WASD while playing." : "");
   }
   minigame = { purpose: message.purpose, id: message.id, server: message.server, spawn: respawnSpawn, started: performance.now(), seconds: message.seconds };
   const spawn = minigame.spawn;
@@ -1052,9 +1251,7 @@ function startMinigame(message) {
 
 function closeMinigame() {
   if (minigame && minigame.game && !minigame.game.ended) {
-    minigame.game.ended = true;
-    minigame.game.canvas.removeEventListener("pointerdown", minigame.game.onDown);
-    window.removeEventListener("pointermove", minigame.game.onMove);
+    minigame.game.destroy();
   }
   minigame = null;
   $("game").classList.remove("extraction-active");
@@ -1880,9 +2077,33 @@ function chargeCells(status, color) {
     }).join("") + "</span>";
 }
 
+function updateTouchControls() {
+  const active = lobby && lobby.phase === "playing";
+  const extraction = minigame && minigame.purpose === "extraction";
+  const blocked = minigame && !extraction;
+  const radar = isRadar();
+  const canMove = myTeam === "spectator" || (myTeam === "red" && snap.me.alive) ||
+    (myTeam === "blue" && !!snap.me.possessed);
+  const character = myTeam === "red" ? snap.me.alive : myTeam === "blue" && !!snap.me.possessed;
+  $("touchControls").classList.toggle("hidden", !active || !!blocked);
+  $("touchJoystick").classList.toggle("hidden", !canMove);
+  $("touchRun").classList.toggle("hidden", !canMove);
+  $("touchRun").setAttribute("aria-pressed", String(touch.run));
+  $("touchRadar").classList.toggle("hidden", !!extraction || !(myTeam === "spectator" ||
+    (myTeam === "red" && snap.me.alive) || (myTeam === "blue" && snap.me.possessed)));
+  $("touchRadar").textContent = myTeam === "blue" ? "Release" : "Radar";
+  $("touchHack").classList.toggle("hidden", !!extraction || radar || !character);
+  $("touchHack").setAttribute("aria-pressed", String(touch.hack));
+  $("touchItem").classList.toggle("hidden", !!extraction || radar || !character);
+  $("touchContext").classList.toggle("hidden", !!extraction || radar || !character);
+  $("touchZoomIn").classList.toggle("hidden", !!extraction || !radar);
+  $("touchZoomOut").classList.toggle("hidden", !!extraction || !radar);
+}
+
 // Build status panels and contextual instructions from the latest snapshot.
 function updateHud() {
   const me = snap.me;
+  updateTouchControls();
   updateEquipmentQuick();
   $("blueRadarControls").classList.toggle("hidden", !(myTeam === "blue" && isRadar()));
   $("blueEmp").setAttribute("aria-pressed", String(bluePlacement === "emp"));
@@ -1936,6 +2157,18 @@ function updateHud() {
         : "Radar: right-click anywhere to alert guards | left-click objects/guards to interact | scroll zoom, drag pan")
       : "Guard: WASD move, Shift run, Space reload, left click use, 1–5 or wheel select | Tab releases guard";
   }
+  if ($("game").classList.contains("touch-mode")) {
+    if (myTeam === "red" && !me.alive) {
+      hint = "Tap a spawn to reboot, or wait for automatic respawn. Drag to pan.";
+    } else if (radarView && isRadar()) {
+      hint = myTeam === "blue"
+        ? "Tap guards and devices to interact, or empty space to alert. Drag to pan."
+        : "Tap a nearby server or device to hack it. Drag to pan.";
+    } else {
+      hint = touch.hack ? "Tap a device or server to hack it." :
+        "Joystick: move | Touch and hold the game view: aim and use item";
+    }
+  }
   const blackoutPanel = myTeam === "red" && snap.dark
     ? `<div class="hud-row">${hudPanel("Status", hudStat("BLACKOUT", snap.dark + "s", "warning"))}</div>`
     : "";
@@ -1958,7 +2191,7 @@ function frame() {
       minigame.game.finishBased && minigame.game.playStarted !== null);
     $("cmTime").textContent = Math.ceil(remaining);
     $("cmTimeLabel").textContent = minigame.game.playStarted === null
-      ? "Click to start within"
+      ? ($("game").classList.contains("touch-mode") ? "Touch to start within" : "Click to start within")
       : remaining > 0 ? "Time left" : "Finishing";
     if (minigame.purpose === "extraction") {
       const server = snap.servers.find((item) => item.id === minigame.server);
