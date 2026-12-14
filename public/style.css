@@ -205,9 +205,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 #game.touch-mode #log div { padding: 4px 6px; line-height: 1.2; }
 #game.touch-mode #log div::before { display: none; }
 #game.touch-mode #log div:nth-last-child(n + 3) { display: none; }
-#game.touch-mode #hint { left: calc(min(250px, 42vw) + 82px); right: auto; bottom: 8px; transform: none; width: max-content; max-width: min(260px, calc(100vw - min(250px, 42vw) - 212px)); padding: 4px 6px; font-size: 11px; line-height: 1.2; }
+#game.touch-mode #hint { left: 130px; right: auto; bottom: 12px; transform: none; width: max-content; max-width: min(260px, calc(100vw - 400px)); padding: 4px 6px; font-size: 11px; line-height: 1.2; }
 #game.touch-mode #blueRadarControls { bottom: 110px; }
-#game.touch-mode.movement-right #hint { left: auto; right: calc(min(250px, 42vw) + 82px); }
+#game.touch-mode.movement-right #hint { left: auto; right: 130px; }
 #game.touch-mode.extraction-active #hint { display: none; }
 #game.touch-mode.extraction-active .extraction-overlay { justify-content: flex-end; padding: 45px 6px 6px; }
 #game.touch-mode.movement-right.extraction-active .extraction-overlay { justify-content: flex-start; }
