@@ -510,6 +510,7 @@ function onMessage(m) {
     const wasRadar = isRadar();
     const wasAlive = snap && myTeam === "red" ? snap.me.alive : null;
     snap = m;
+    trackSnapshotPositions(m);
     if (myTeam === "red" && wasAlive !== null && wasAlive !== m.me.alive) {
       redRadar = false;
       radarView = null;
@@ -639,6 +640,42 @@ fetch("/api/me").then(async (r) => {
     show("auth");
   }
 });
+
+// ---------- snapshot smoothing ----------
+// Snapshots arrive at the server tick rate (30Hz). Entities are eased from their previous
+// snapshot position to the newest one so motion stays smooth at higher display refresh rates.
+const SNAPSHOT_MS = 1000 / 30;
+const SMOOTH_MAX_JUMP = 140;
+let positionsFrom = new Map();
+let positionsTo = new Map();
+let positionsAt = 0;
+
+function snapshotEntities(s) {
+  const list = [];
+  if (s.me && s.me.x !== undefined) list.push(["me", s.me]);
+  if (s.me && s.me.guard) list.push(["meGuard", s.me.guard]);
+  (s.guards || []).forEach((g) => list.push(["g" + g.id, g]));
+  (s.reds || []).forEach((red) => list.push(["r" + red.n, red]));
+  return list;
+}
+
+function trackSnapshotPositions(s) {
+  positionsFrom = positionsTo;
+  positionsTo = new Map(snapshotEntities(s).map(([key, e]) => [key, { x: e.x, y: e.y }]));
+  positionsAt = performance.now();
+}
+
+function smoothSnapshot() {
+  const t = Math.min(1, (performance.now() - positionsAt) / SNAPSHOT_MS);
+  if (t >= 1) return;
+  for (const [key, e] of snapshotEntities(snap)) {
+    const from = positionsFrom.get(key);
+    const to = positionsTo.get(key);
+    if (!from || !to || Math.hypot(to.x - from.x, to.y - from.y) > SMOOTH_MAX_JUMP) continue;
+    e.x = from.x + (to.x - from.x) * t;
+    e.y = from.y + (to.y - from.y) * t;
+  }
+}
 
 // ---------- input ----------
 // Keyboard and mouse events update local controls; the interval below sends them to the server.
@@ -2513,6 +2550,7 @@ function frame() {
     }
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  smoothSnapshot();
   ctx.fillStyle = "#05080c";
   ctx.fillRect(0, 0, cv.width, cv.height);
   if (isRadar()) {
