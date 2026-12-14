@@ -72,7 +72,7 @@ try {
 function renderTouchLayout() {
   $("game").classList.toggle("movement-right", movementOnRight);
   const side = movementOnRight ? "right" : "left";
-  $("touchLayoutToggle").textContent = `Movement: ${side}`;
+  $("touchLayoutToggle").textContent = `Movement: ${movementOnRight ? "left" : "right"}`;
   $("touchLayoutToggle").setAttribute("aria-label", `Swap joystick sides; movement currently ${side}`);
 }
 renderTouchLayout();
@@ -911,6 +911,7 @@ function resetTouchAim() {
   touch.aimActive = false;
   touch.aimFire = false;
   $("touchAimStick").style.transform = "";
+  $("touchAimStick").classList.remove("moving");
   $("touchAimJoystick").classList.remove("firing");
 }
 
@@ -923,7 +924,8 @@ function moveTouchAim(e) {
   const scale = distance > radius ? radius / distance : 1;
   x *= scale;
   y *= scale;
-  if (distance >= radius * 0.15) {
+  const outside = distance >= radius * 0.25;
+  if (outside) {
     touch.aimTapOnly = false;
     const aimScale = Math.min(distance / (radius * 0.75), 1) / distance;
     touch.aimX = (e.clientX - rect.left - rect.width / 2) * aimScale;
@@ -932,7 +934,8 @@ function moveTouchAim(e) {
   }
   const wasFiring = touch.aimFire;
   touch.aimFire = distance >= radius;
-  $("touchAimStick").style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+  $("touchAimStick").style.transform = outside ? `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))` : "";
+  $("touchAimStick").classList.toggle("moving", outside);
   $("touchAimJoystick").classList.toggle("firing", touch.aimFire);
   const entity = myTeam === "red" ? snap.me : snap.me.guard;
   if (touch.aimFire !== wasFiring) {
@@ -963,6 +966,7 @@ function releaseTouchAim(e) {
   touch.aimJoystick = null;
   touch.aimFire = false;
   $("touchAimStick").style.transform = "";
+  $("touchAimStick").classList.remove("moving");
   $("touchAimJoystick").classList.remove("firing");
   const tap = touch.aimTapOnly && e.type === "pointerup" && !wasFiring;
   touch.aimTapOnly = false;
