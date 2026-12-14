@@ -270,6 +270,7 @@ class Game {
       vx: 0,
       vy: 0,
       hp: C.redHp,
+      lastDamageAt: null,
       armor: 0,
       alive: true,
       guns: { pistol: C.pistolAmmo },
@@ -318,6 +319,7 @@ class Game {
       vx: 0,
       vy: 0,
       hp: C.guardHp,
+      lastDamageAt: null,
       armor: 0,
       alive: true,
       respawnAt: 0,
@@ -367,6 +369,8 @@ class Game {
         guardFovDegrees: C.guardFovDegrees,
         maxArmor: C.redMaxArmor,
         grenadeRadius: C.grenadeRadius,
+        pistolAmmo: C.pistolAmmo,
+        smgAmmo: C.smgAmmo,
       },
     });
   }
@@ -625,7 +629,7 @@ class Game {
       }
     }
     this.toPlayer(player, "No other usable equipment. Right-click for your knife.",
-      "No other usable equipment. Use Next item to select your knife.");
+      "No other usable equipment. Tap the weapon card to select your knife.");
   }
 
   selectWeapon(entity, player, weapon) {
@@ -858,18 +862,18 @@ class Game {
     if (prize === "smg") {
       p.guns.smg = C.smgAmmo;
       this.toPlayer(player, "Locker: SMG (press 2 or cycle with the mouse wheel)",
-        "Locker: SMG. Use Next item to select it.");
+        "Locker: SMG. Tap the weapon card to select it.");
     } else if (prize === "grenade") {
       p.grenades = Math.min(C.maxGrenades, p.grenades + 2);
       this.toPlayer(player, "Locker: grenades (press 3 or cycle with the mouse wheel)",
-        "Locker: grenades. Use Next item to select them.");
+        "Locker: grenades. Tap the weapon card to select them.");
     } else if (prize === "armor") {
       p.armor = Math.min(C.redMaxArmor, p.armor + 5);
       this.toPlayer(player, "Locker: armor +5");
     } else if (prize === "pad") {
       p.hasPad = true;
       this.toPlayer(player, "Locker: teleport pad (press 4 and click to place or teleport)",
-        "Locker: teleport pad. Use Next item to select it and the right joystick to use it.");
+        "Locker: teleport pad. Tap the weapon card to select it and use the right joystick.");
     } else {
       for (const k of Object.keys(p.guns)) {
         p.guns[k] = GUNS[k].capacity;
@@ -1271,7 +1275,7 @@ class Game {
       e.nextShot = t + spec.cd;
       this.spawnBullet(e, a + (this.hardMode ? weaponRecoil(e, e.cur, t) : 0), spec.dmg);
       if (isRed) {
-        this.makeNoise(e.x, e.y);
+        if (e.cur !== "pistol") this.makeNoise(e.x, e.y);
         this.breakDisguiseIfSeen(e);
       }
     }
@@ -1285,12 +1289,14 @@ class Game {
       vy: Math.sin(angle) * C.bulletSpeed,
       owner: e.kind === "red" ? e.name : e.id,
       ownerKind: e.kind,
+      silent: e.cur === "pistol",
       dmg,
       life: 1.2,
     });
   }
 
   damage(target, amount, source) {
+    if (target.alive && amount > 0) target.lastDamageAt = this.t;
     if (target.kind === "red") {
       if (!target.alive) {
         return;
@@ -1318,6 +1324,7 @@ class Game {
       } else if (
         !target.possessedBy &&
         source &&
+        !source.silent &&
         source.x !== undefined &&
         target.state !== "chase"
       ) {
@@ -1327,6 +1334,12 @@ class Game {
         target.path = [];
       }
     }
+  }
+
+  regenerateHealth(entity, maxHealth, dt, t) {
+    if (!entity.alive || entity.lastDamageAt === null || entity.hp >= maxHealth) return;
+    const elapsed = Math.min(dt, Math.max(0, t - entity.lastDamageAt - C.healthRegenDelaySeconds));
+    entity.hp = Math.min(maxHealth, entity.hp + elapsed * C.healthRegenPerSecond);
   }
 
   killRed(p) {
@@ -1533,6 +1546,7 @@ class Game {
       }
       return;
     }
+    this.regenerateHealth(p, C.redHp, dt, t);
     const inp = p.input;
     p.aim = Math.atan2(inp.ay - p.y, inp.ax - p.x);
     const previousX = p.x;
@@ -1721,6 +1735,7 @@ class Game {
           if (distPointToSegment(tg.x, tg.y, b.x, b.y, nx, ny) < RADIUS + 2) {
             this.damage(tg, b.dmg, {
               x: b.x - b.vx, y: b.y - b.vy,
+              silent: b.silent,
               shooter: b.ownerKind === "guard"
                 ? this.guards.find((guard) => guard.id === b.owner) : null,
             });
@@ -1788,6 +1803,7 @@ class Game {
       }
       return;
     }
+    this.regenerateHealth(g, C.guardHp, dt, t);
     if (g.possessedBy) {
       return this.tickPossessed(g, dt, t);
     }

@@ -65,7 +65,7 @@ const tutorialSteps = {
   red: [
     ["Your mission", "You are a Red hacker. Extract all three servers before time runs out. The match keeps running while these tips are open."],
     ["Move and fight", "Use WASD or the arrow keys to move and Shift to run. Aim with the mouse and left-click to use your item. Use 1-5 or the mouse wheel to select equipment."],
-    ["Guns and noise", "Press 1 for the pistol or 2 for the SMG, then left-click to fire. Gunshots mark your location for Blue and draw nearby guards to investigate. Press Space to reload."],
+    ["Guns and noise", "Press 1 for the silenced pistol or 2 for the SMG, then left-click to fire. The SMG marks your location for Blue and draws nearby guards; the pistol does not. Guards can still see you. Press Space to reload."],
     ["Knife", "Press 5 to equip the knife, then left-click to swing at close range. It makes no gunshot noise, but guards can still see you."],
     ["Grenades", "Press 3 and left-click to throw a grenade. Its blast damages nearby players and guards, makes noise, and destroys nearby wall sections for the rest of the match. Doors are not destroyed."],
     ["Teleport and armor", "Press 4 and click to place a teleport pad; click again with it equipped to return to that spot. Armor absorbs damage. In this tutorial you start with all equipment, and get it back when you respawn."],
@@ -83,11 +83,11 @@ const tutorialSteps = {
 };
 const touchTutorialText = {
   red: {
-    "Move and fight": "Move the left joystick a little to walk slowly, farther to walk faster, and fully outward to run. Touch the game view to aim, or aim with the right joystick and push it fully to use your item. Use Next item to switch equipment.",
-    "Guns and noise": "Use Next item to select the pistol or SMG, then push the right joystick fully to fire. Gunshots mark your location for Blue and draw nearby guards. Tap Action to reload.",
-    "Knife": "Use Next item to select the knife, then push the right joystick fully to swing at close range. It makes no gunshot noise, but guards can still see you.",
-    "Grenades": "Use Next item to select a grenade, then push the right joystick fully to throw it. The blast damages nearby players and guards, makes noise, and destroys nearby wall sections for the rest of the match. Doors are not destroyed.",
-    "Teleport and armor": "Use Next item to select the teleport pad. Push the right joystick fully to place it, then release and push again to return. Armor absorbs damage. In this tutorial you start with all equipment, and get it back when you respawn.",
+    "Move and fight": "Move the left joystick a little to walk slowly, farther to walk faster, and fully outward to run. Touch the game view to aim, or aim with the right joystick and push it fully to use your item. Tap the weapon card to switch equipment.",
+    "Guns and noise": "Tap the weapon card to select the silenced pistol or SMG, then push the right joystick fully to fire. The SMG alerts nearby guards and marks your location for Blue; the pistol does not. Tap Action to reload.",
+    "Knife": "Tap the weapon card to select the knife, then push the right joystick fully to swing at close range. It makes no gunshot noise, but guards can still see you.",
+    "Grenades": "Tap the weapon card to select a grenade, then push the right joystick fully to throw it. The blast damages nearby players and guards, makes noise, and destroys nearby wall sections for the rest of the match. Doors are not destroyed.",
+    "Teleport and armor": "Tap the weapon card to select the teleport pad. Push the right joystick fully to place it, then release and push again to return. Armor absorbs damage. In this tutorial you start with all equipment, and get it back when you respawn.",
     "Radar and devices": "Tap Radar to open the map. Tap a device on radar or a nearby device in character view to hack it. Hacks use shared charges that recharge.",
     "Extract a server": "Get close to a server and tap it on radar or in character view. Touch each challenge to play. Keep your finger down for Maze. Use the movement joystick during extraction. Interrupted progress is saved.",
     "Survive": "Walk over lockers for supplies. Tap Action near a corpse to steal a nametag, or hold it to dispose of the body. If you die, wait to respawn or tap a spawn point for an early-reboot challenge.",
@@ -617,7 +617,7 @@ function nearbyGuardCorpse() {
   return nearest((snap.corpses || []).filter((item) => item.k === "guard" && !item.inv), snap.me.x, snap.me.y, 60);
 }
 
-function beginContextAction(disposeTagged = false) {
+function beginContextAction(disposeTagged = false, hackFallback = false) {
   if (!snap || minigame) return;
   spaceCorpseAction = null;
   if (myTeam === "red" && snap.me.alive) {
@@ -627,7 +627,23 @@ function beginContextAction(disposeTagged = false) {
     if (spaceCorpseAction === "steal") act("steal");
   }
   const canControlCharacter = myTeam === "red" ? snap.me.alive : myTeam === "blue" && snap.me.possessed;
-  if (canControlCharacter && !isRadar() && !spaceCorpseAction) act("reload");
+  if (canControlCharacter && !isRadar() && !spaceCorpseAction) {
+    const entity = myTeam === "red" ? snap.me : snap.me.guard;
+    const capacity = entity && cfg && (entity.cur === "pistol" ? cfg.pistolAmmo
+      : entity.cur === "smg" ? cfg.smgAmmo : null);
+    if (!hackFallback || (capacity != null && !entity.reloading && entity.guns[entity.cur] < capacity)) {
+      act("reload");
+    } else {
+      const point = toWorld(mouse.x, mouse.y);
+      if (myTeam === "red") {
+        hackClick(point, true, true);
+      } else {
+        const target = blueShooterCounterTarget(point);
+        if (target) act(target.kind, { id: target.id });
+        else toast("No hacked device or extracting server at the cursor.");
+      }
+    }
+  }
 }
 
 function toggleRadar() {
@@ -879,8 +895,9 @@ function moveTouchAim(e) {
   x *= scale;
   y *= scale;
   if (distance >= radius * 0.12) {
-    touch.aimX = x / radius;
-    touch.aimY = y / radius;
+    const aimScale = Math.min(distance / (radius * 0.75), 1) / distance;
+    touch.aimX = (e.clientX - rect.left - rect.width / 2) * aimScale;
+    touch.aimY = (e.clientY - rect.top - rect.height / 2) * aimScale;
     touch.aimActive = true;
   }
   const wasFiring = touch.aimFire;
@@ -1077,7 +1094,7 @@ $("touchContext").addEventListener("pointerdown", (e) => {
       }
     }, 350);
   } else {
-    beginContextAction();
+    beginContextAction(false, true);
   }
 });
 function releaseTouchContext(e) {
@@ -1200,7 +1217,7 @@ setInterval(() => {
 }, 33);
 
 // Pick the closest eligible Red interaction near the clicked world position.
-function hackClick(w, notifyNoCharges = false) {
+function hackClick(w, notifyNoCharges = false, notifyMiss = false) {
   const radar = isRadar();
   let best = null,
     bd = radar ? Math.max(80, 26 / cam.s) : Infinity;
@@ -1246,6 +1263,7 @@ function hackClick(w, notifyNoCharges = false) {
     act(best.kind, { id: best.id });
     return true;
   }
+  if (notifyMiss) toast("No hackable device or server at the cursor.");
   return false;
 }
 
@@ -1405,7 +1423,7 @@ function startMinigame(message) {
   }[message.game];
   if ($("game").classList.contains("touch-mode")) {
     $("minigameInstructions").textContent = touchInstructions[message.game] +
-      (message.purpose === "extraction" ? " Move here; use the joystick to move your player." : " Touch to move.");
+      (message.purpose === "extraction" ? " Move player: left joystick." : "");
   } else {
     $("minigameInstructions").textContent = instructions[message.game] +
       (message.purpose === "extraction" ? " Move with WASD while playing." : "");
@@ -1808,6 +1826,7 @@ function drawVision(cx, cy, aim, nightVision) {
   fx.fillRect(0, 0, fog.width, fog.height);
   fx.globalCompositeOperation = "destination-out";
   const hole = (r, cone) => {
+    r *= cam.s;
     const g = fx.createRadialGradient(cx, cy, r * 0.5, cx, cy, r);
     g.addColorStop(0, "rgba(0,0,0,1)");
     g.addColorStop(1, "rgba(0,0,0,0)");
@@ -1850,7 +1869,8 @@ function drawEquipmentWheel(centerX, centerY) {
   if (remaining <= 0 || !items.length) return;
   if (!items.includes(equipmentWheelSelection)) equipmentWheelSelection = entity.cur;
   const selected = items.includes(equipmentWheelSelection) ? equipmentWheelSelection : entity.cur;
-  const radius = Math.min(145, cv.width * 0.12, cv.height * 0.18);
+  const size = isTouchMode() ? 0.65 : 1;
+  const radius = Math.min(145, cv.width * 0.12, cv.height * 0.18) * (isTouchMode() ? 0.8 : 1);
   const fade = Math.min(1, remaining / 125);
   const start = -Math.PI / 2;
   ctx.save();
@@ -1859,11 +1879,11 @@ function drawEquipmentWheel(centerX, centerY) {
     const angle = start + (index / items.length) * Math.PI * 2;
     const x = centerX + Math.cos(angle) * radius;
     const y = centerY + Math.sin(angle) * radius;
-    circle(x, y, 38, item === selected ? "rgba(150,155,165,.92)" : "rgba(18,25,35,.9)",
-      item === selected ? "#e2e5e9" : "#617083", item === selected ? 5 : 2);
+    circle(x, y, 38 * size, item === selected ? "rgba(150,155,165,.92)" : "rgba(18,25,35,.9)",
+      item === selected ? "#e2e5e9" : "#617083", (item === selected ? 5 : 2) * size);
     const image = equipmentSprites[item];
     if (image && image.complete && image.naturalWidth) {
-      const height = item === "pad" ? 58 : 54;
+      const height = (item === "pad" ? 58 : 54) * size;
       const width = item === "pad" ? height : height * 1.45;
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(image, x - width / 2, y - height / 2, width, height);
@@ -1886,25 +1906,26 @@ function drawShooter() {
   const c = smoothPosition("self", sp.x, sp.y);
   const maxX = Math.min(120, cw * 0.12);
   const maxY = Math.min(90, ch * 0.12);
+  const scale = isTouchMode() ? 0.8 : 1;
   const joystickAim = touch.aimActive && !minigame && myTeam !== "spectator";
-  const aimOffsetX = joystickAim ? touch.aimX * 100 : mouse.x - cw / 2;
-  const aimOffsetY = joystickAim ? touch.aimY * 100 : mouse.y - ch / 2;
+  const aimOffsetX = joystickAim ? touch.aimX * 100 * scale : mouse.x - cw / 2;
+  const aimOffsetY = joystickAim ? touch.aimY * 100 * scale : mouse.y - ch / 2;
   const targetX = Math.max(-maxX, Math.min(maxX, aimOffsetX * 0.25));
   const targetY = Math.max(-maxY, Math.min(maxY, aimOffsetY * 0.25));
   shooterLook.x += (targetX - shooterLook.x) * 0.12;
   shooterLook.y += (targetY - shooterLook.y) * 0.12;
   cam = {
-    s: 1,
-    ox: cw / 2 - c.x - shooterLook.x,
-    oy: ch / 2 - c.y - shooterLook.y,
+    s: scale,
+    ox: cw / 2 - c.x * scale - shooterLook.x,
+    oy: ch / 2 - c.y * scale - shooterLook.y,
   };
-  const playerScreenX = c.x + cam.ox;
-  const playerScreenY = c.y + cam.oy;
+  const playerScreenX = c.x * scale + cam.ox;
+  const playerScreenY = c.y * scale + cam.oy;
   if (joystickAim) {
     mouse.x = playerScreenX + aimOffsetX;
     mouse.y = playerScreenY + aimOffsetY;
   }
-  ctx.setTransform(1, 0, 0, 1, cam.ox, cam.oy);
+  ctx.setTransform(scale, 0, 0, scale, cam.ox, cam.oy);
   drawWorld(false);
   drawDashTracer(sp);
   drawDebug();
@@ -1932,7 +1953,7 @@ function drawShooter() {
   lastAim = aim;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (myTeam !== "spectator") drawVision(playerScreenX, playerScreenY, aim, myTeam === "blue");
-  ctx.setTransform(1, 0, 0, 1, cam.ox, cam.oy);
+  ctx.setTransform(scale, 0, 0, scale, cam.ox, cam.oy);
   drawEmpFields();
   drawTeleportPads();
   if (myTeam === "blue") {
@@ -1945,7 +1966,7 @@ function drawShooter() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (myTeam === "blue") {
     // Revealed players remain visible outside the guard's sight.
-    ctx.setTransform(1, 0, 0, 1, cam.ox, cam.oy);
+    ctx.setTransform(scale, 0, 0, scale, cam.ox, cam.oy);
     (snap.reds || [])
       .filter((red) => red.tracked || red.cameraDetected || red.extracting)
       .forEach((red) => {
@@ -1964,7 +1985,7 @@ function drawShooter() {
   }
   if (myTeam === "red" && snap.gps) {
     // Hacked guard GPS: drawn on top of the fog so Red sees guards through walls
-    ctx.setTransform(1, 0, 0, 1, cam.ox, cam.oy);
+    ctx.setTransform(scale, 0, 0, scale, cam.ox, cam.oy);
     snap.gps.forEach((marker) => {
       drawGuardGps(marker);
       if (marker.viewerName) text(marker.viewerName, marker.x, marker.y - 78, "#9cf", 14);
@@ -2247,6 +2268,7 @@ function updateEquipmentQuick() {
   const entity = myTeam === "red" ? snap.me : myTeam === "blue" ? snap.me.guard : null;
   if (!entity) {
     $("equipmentQuick").innerHTML = "";
+    $("touchItem").innerHTML = "";
     return;
   }
   const item = entity.cur;
@@ -2261,6 +2283,11 @@ function updateEquipmentQuick() {
   $("equipmentQuick").innerHTML = html +
     `<div><div class="equipment-caption">${escapeHud(item + status)}</div>` +
     `<div class="equipment-ammo">${escapeHud(value)}</div></div>`;
+  const touchHtml = html +
+    `<div><div class="equipment-caption">${escapeHud(item)}</div>` +
+    `<div class="equipment-ammo">${escapeHud(value)}</div></div>`;
+  if ($("touchItem").innerHTML !== touchHtml) $("touchItem").innerHTML = touchHtml;
+  $("touchItem").setAttribute("aria-label", `Cycle equipment; current item ${item}`);
 }
 
 function chargeCells(status, color) {

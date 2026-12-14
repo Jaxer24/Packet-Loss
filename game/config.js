@@ -21,6 +21,8 @@ module.exports = {
   redMaxArmor: 10,
   redSpeed: 300,
   runSpeedMultiplier: 1.65,
+  healthRegenDelaySeconds: 8,
+  healthRegenPerSecond: 1,
   respawnMaxSeconds: 30,
   serverHackSeconds: 20,
   serverChallengeSeconds: 5,

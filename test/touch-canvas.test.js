@@ -54,7 +54,7 @@ function createClient() {
       addEventListener() {},
     },
     Image: class {},
-    Drawing: { create: () => ({}) },
+    Drawing: { create: () => ({ circle() {}, body() {}, healthBar() {}, text() {} }) },
     CameraVisibility: { createCache() {} },
     matchMedia: () => ({ matches: true }),
     addEventListener: (type, fn) => { (windowListeners[type] ||= []).push(fn); },
@@ -215,6 +215,48 @@ test("tapping devices and servers directly sends the appropriate Red and Blue ac
   assert.equal(c.messages.at(-1).id, "D1");
 });
 
+test("Action reloads when possible and otherwise hacks the cursor target", () => {
+  const c = createClient();
+  c.run('cfg = { pistolAmmo: 7, smgAmmo: 30 }; snap.me.guns = { pistol: 6 }; mouse.x = 110; mouse.y = 110;');
+  c.emit("touchContext", "pointerdown", 10, 10);
+  c.emit("touchContext", "pointerup", 10, 10);
+  assert.equal(c.messages.at(-1).a, "reload");
+  c.run("snap.me.guns.pistol = 7");
+  c.emit("touchContext", "pointerdown", 10, 10);
+  c.emit("touchContext", "pointerup", 10, 10);
+  assert.equal(c.messages.at(-1).a, "hack");
+  assert.equal(c.messages.at(-1).id, "D1");
+
+  c.run('myTeam = "blue"; snap.me = { possessed: true, view: "shooter", guard: { cur: "knife", guns: {} } }; snap.doors[0].h = true;');
+  c.emit("touchContext", "pointerdown", 10, 10);
+  c.emit("touchContext", "pointerup", 10, 10);
+  assert.equal(c.messages.at(-1).a, "door");
+});
+
+test("Action preserves corpse tap and hold behavior", () => {
+  const c = createClient();
+  c.run('cfg = { pistolAmmo: 7, smgAmmo: 30 }; snap.me.guns = { pistol: 7 }; snap.corpses = [{ k: "guard", x: 50, y: 50, tag: true }];');
+  c.emit("touchContext", "pointerdown", 10, 10);
+  c.emit("touchContext", "pointerup", 10, 10);
+  assert.equal(c.messages.at(-1).a, "steal");
+  c.emit("touchContext", "pointerdown", 10, 10);
+  c.advance(350);
+  c.inputTick();
+  assert.equal(c.messages.at(-1).dispose, true);
+  c.emit("touchContext", "pointerup", 10, 10);
+  c.inputTick();
+  assert.equal(c.messages.at(-1).dispose, false);
+});
+
+test("the weapon card cycles equipment and reports its current item", () => {
+  const c = createClient();
+  c.run('snap.me.guns = { pistol: 7, smg: 5 }; snap.me.grenades = 0; snap.me.charges = { a: 2, m: 2, p: [1, 1] }; updateEquipmentQuick();');
+  assert.match(c.element("touchItem").innerHTML, />pistol<\/div>/);
+  c.emit("touchItem", "pointerdown", 10, 10);
+  assert.equal(c.messages.at(-1).a, "weapon_select");
+  assert.equal(c.messages.at(-1).weapon, "smg");
+});
+
 test("tapping a target without charges displays feedback", () => {
   const c = createClient();
   c.run("snap.me.charges.a = 0");
@@ -259,6 +301,62 @@ test("aim joystick and desktop mouse still fire", () => {
   c.mouseDown(50, 50);
   c.inputTick();
   assert.equal(c.messages.at(-1).fire, true);
+});
+
+test("aim joystick reaches full cursor range at 75% but fires only at full extension", () => {
+  const c = createClient();
+  c.emit("touchAimJoystick", "pointerdown", 71.5, 55, 2);
+  assert.ok(Math.abs(c.run("touch.aimX") - 0.5) < 1e-10);
+  assert.equal(c.run("touch.aimFire"), false);
+  c.emit("touchAimJoystick", "pointermove", 88, 55, 2);
+  assert.equal(c.run("touch.aimX"), 1);
+  assert.equal(c.run("touch.aimFire"), false);
+  c.emit("touchAimJoystick", "pointermove", 94.6, 55, 2);
+  assert.equal(c.run("touch.aimX"), 1);
+  assert.equal(c.run("touch.aimFire"), false);
+  c.emit("touchAimJoystick", "pointermove", 99, 55, 2);
+  assert.equal(c.run("touch.aimFire"), true);
+  c.emit("touchAimJoystick", "pointermove", 88, 88, 2);
+  assert.ok(Math.abs(c.run("Math.hypot(touch.aimX, touch.aimY)") - 1) < 1e-10);
+  assert.ok(Math.abs(c.run("touch.aimX - touch.aimY")) < 1e-10);
+  c.emit("touchAimJoystick", "pointerup", 88, 88, 2);
+  assert.equal(c.run("touch.aimFire"), false);
+});
+
+test("shooter zoom preserves aim and fog distances in world coordinates", () => {
+  const c = createClient();
+  c.run(`
+    cv.width = 800; cv.height = 400;
+    cfg = { litRadius: 200, redHp: 10 };
+    snap.dark = 0;
+    touch.aimActive = true; touch.aimX = 1; touch.aimY = 0;
+    smoothPosition = (_id, x, y) => ({ x, y });
+    drawWorld = drawDashTracer = drawDebug = drawEntities =
+      drawEmpFields = drawTeleportPads = drawEquipmentWheel = () => {};
+    Object.assign(ctx, { setTransform() {}, drawImage() {}, beginPath() {}, arc() {}, stroke() {} });
+    Object.assign(fx, { clearRect() {}, fillRect() {}, beginPath() {}, arc() {}, fill() {},
+      createRadialGradient(_x, _y, _r0, _x1, _y1, r) {
+        globalThis.fogRadius = r;
+        return { addColorStop() {} };
+      }
+    });
+    drawShooter();
+  `);
+  assert.equal(c.run("cam.s"), 0.8);
+  assert.equal(c.run("fogRadius"), 160);
+  assert.ok(Math.abs(c.run("toWorld(mouse.x, mouse.y).x - snap.me.x") - 100) < 1e-10);
+  c.run('$("game").classList.remove("touch-mode"); drawShooter();');
+  assert.equal(c.run("cam.s"), 1);
+  assert.equal(c.run("fogRadius"), 200);
+});
+
+test("tapping a device uses the zoomed shooter camera to find its world position", () => {
+  const c = createClient();
+  c.run('cam = { s: 0.8, ox: 20, oy: 30 };');
+  c.emit("cv", "pointerdown", 108, 118);
+  c.emit("cv", "pointerup", 108, 118);
+  assert.equal(c.messages.at(-1).a, "hack");
+  assert.equal(c.messages.at(-1).id, "D1");
 });
 
 test("the aim joystick still uses the teleport pad once per push", () => {
