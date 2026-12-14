@@ -406,6 +406,7 @@ class Game {
     } else if (msg.t === "lobby" && this.phase === "ended" && name === this.hostName()) {
       this.backToLobby();
     } else if (msg.t === "input" && this.phase === "playing" && p.input) {
+      const wasFiring = p.input.fire;
       p.input = {
         mx: num(msg.mx, -1, 1),
         my: num(msg.my, -1, 1),
@@ -416,6 +417,16 @@ class Game {
         dispose: !!msg.dispose,
         run: !!msg.run,
       };
+      if (msg.fireNow === true && !wasFiring && p.input.fire) {
+        const entity = p.team === "red" && p.alive && !p.extraction ? p
+          : p.team === "blue" && p.possessed && !p.counter
+            ? this.guards.find((guard) => guard.id === p.possessed && guard.alive && guard.possessedBy === p.name)
+            : null;
+        if (entity && !entity.reloading && entity.cur !== "pad") {
+          entity.input = p.input;
+          this.fire(entity, this.t);
+        }
+      }
     } else if (msg.t === "act" && this.phase === "playing" && p.team !== "spectator") {
       this.act(p, msg);
     }
@@ -551,7 +562,9 @@ class Game {
           m.id === p.extraction.challengeId && p.extraction.readyAt === null &&
           t - p.extraction.startedAt < C.serverChallengeEntrySeconds) {
         p.extraction.readyAt = t;
-        this.alertGuards(p.x, p.y, Infinity, C.guardInvestigationSeconds, this.manualAlertSequence);
+        if (this.hardMode) {
+          this.alertGuards(p.x, p.y, Infinity, C.guardInvestigationSeconds, this.manualAlertSequence);
+        }
       } else if (m.a === "server_result") {
         this.finishServerChallenge(p, m);
       }
@@ -835,7 +848,7 @@ class Game {
     } else if (entity.hasPad) {
       entity.pad = { x: entity.x, y: entity.y };
       this.toPlayer(player, "Pad placed. Click again with the pad equipped to teleport back.",
-        "Pad placed. Release and push the right joystick fully again to teleport back.");
+        "Pad placed. Release and push the left joystick fully again to teleport back.");
     }
   }
 
@@ -852,9 +865,6 @@ class Game {
     }
     if (!p.hasPad) {
       options.push("pad");
-    }
-    if (Object.keys(p.guns).some((gun) => p.guns[gun] < GUNS[gun].capacity)) {
-      options.push("ammo");
     }
     if (!options.length) return;
     const prize = options[Math.floor(Math.random() * options.length)];
@@ -873,12 +883,7 @@ class Game {
     } else if (prize === "pad") {
       p.hasPad = true;
       this.toPlayer(player, "Locker: teleport pad (press 4 and click to place or teleport)",
-        "Locker: teleport pad. Tap the weapon card to select it and use the right joystick.");
-    } else {
-      for (const k of Object.keys(p.guns)) {
-        p.guns[k] = GUNS[k].capacity;
-      }
-      this.toPlayer(player, "Locker: ammo refilled");
+        "Locker: teleport pad. Tap the weapon card to select it and use the left joystick.");
     }
   }
 

@@ -9,7 +9,7 @@ test("server sends touch alternatives alongside desktop control notifications", 
   const player = { name: "red", hasPad: true, x: 10, y: 20 };
   game.usePad(player);
   assert.match(messages[0].text, /Click again/);
-  assert.match(messages[0].touchText, /right joystick/);
+  assert.match(messages[0].touchText, /left joystick/);
   game.players.set("blue", { name: "blue", team: "blue" });
   game.toTeam("blue", "Click the radar", "Tap the radar");
   assert.equal(messages[1].text, "Click the radar");

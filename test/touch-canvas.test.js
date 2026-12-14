@@ -311,6 +311,9 @@ test("aim joystick reaches full cursor range at 75% but fires only at full exten
   c.emit("touchAimJoystick", "pointermove", 88, 55, 2);
   assert.equal(c.run("touch.aimX"), 1);
   assert.equal(c.run("touch.aimFire"), false);
+  c.inputTick();
+  assert.equal(c.messages.at(-1).ax, 250);
+  assert.equal(c.messages.at(-1).ay, 50);
   c.emit("touchAimJoystick", "pointermove", 94.6, 55, 2);
   assert.equal(c.run("touch.aimX"), 1);
   assert.equal(c.run("touch.aimFire"), false);
@@ -321,6 +324,22 @@ test("aim joystick reaches full cursor range at 75% but fires only at full exten
   assert.ok(Math.abs(c.run("touch.aimX - touch.aimY")) < 1e-10);
   c.emit("touchAimJoystick", "pointerup", 88, 88, 2);
   assert.equal(c.run("touch.aimFire"), false);
+});
+
+test("aim joystick immediately sends firing and release inputs without waiting for the input timer", () => {
+  const c = createClient();
+  c.run("touch.moveX = 0.5");
+  c.emit("touchAimJoystick", "pointerdown", 55, 55, 2);
+  assert.equal(c.messages.length, 0);
+  c.emit("touchAimJoystick", "pointermove", 99, 55, 2);
+  assert.equal(c.messages.length, 1);
+  assert.equal(c.messages[0].fire, true);
+  assert.equal(c.messages[0].fireNow, true);
+  assert.equal(c.messages[0].ax, 250);
+  assert.equal(c.messages[0].mx, 0.5);
+  c.emit("touchAimJoystick", "pointerup", 99, 55, 2);
+  assert.equal(c.messages[1].fire, false);
+  assert.equal(c.messages[1].fireNow, undefined);
 });
 
 test("shooter zoom preserves aim and fog distances in world coordinates", () => {
@@ -344,7 +363,7 @@ test("shooter zoom preserves aim and fog distances in world coordinates", () => 
   `);
   assert.equal(c.run("cam.s"), 0.8);
   assert.equal(c.run("fogRadius"), 160);
-  assert.ok(Math.abs(c.run("toWorld(mouse.x, mouse.y).x - snap.me.x") - 100) < 1e-10);
+  assert.ok(Math.abs(c.run("toWorld(mouse.x, mouse.y).x - snap.me.x") - 200) < 1e-10);
   c.run('$("game").classList.remove("touch-mode"); drawShooter();');
   assert.equal(c.run("cam.s"), 1);
   assert.equal(c.run("fogRadius"), 200);
@@ -363,11 +382,14 @@ test("the aim joystick still uses the teleport pad once per push", () => {
   const c = createClient();
   c.run('snap.me.cur = "pad"');
   c.emit("touchAimJoystick", "pointerdown", 110, 55, 2);
+  assert.equal(c.messages[0].t, "input");
+  assert.equal(c.messages[0].ax, 250);
+  assert.equal(c.messages[0].fire, false);
   c.emit("touchAimJoystick", "pointermove", 110, 55, 2);
-  assert.deepEqual(c.messages.map((m) => m.a), ["use_equipped"]);
+  assert.deepEqual(c.messages.filter((m) => m.t === "act").map((m) => m.a), ["use_equipped"]);
   c.emit("touchAimJoystick", "pointerup", 110, 55, 2);
   c.emit("touchAimJoystick", "pointerdown", 110, 55, 2);
-  assert.deepEqual(c.messages.map((m) => m.a), ["use_equipped", "use_equipped"]);
+  assert.deepEqual(c.messages.filter((m) => m.t === "act").map((m) => m.a), ["use_equipped", "use_equipped"]);
 });
 
 test("movement joystick scales walking speed and runs only at full extension", () => {

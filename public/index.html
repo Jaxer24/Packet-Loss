@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Packet Loss</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="style.css?v=touch-12">
+  <link rel="stylesheet" href="style.css?v=touch-14">
 </head>
 <body>
   <audio id="backgroundMusic" src="EXITUS%20-%20Dark%20Techno%20Industrial%20-%20Copyright%20Free%20Music.mp3" loop preload="none"></audio>
@@ -68,13 +68,13 @@
             <h3>RED - HACKERS</h3>
             <p class="lobby-goal"><strong>Goal: Hack servers</strong></p>
             <img class="controls-art" src="keys/Red%20Controls.png" alt="Red controls: WASD or arrow keys to walk, Shift to run, Tab for radar, Space to reload or interact with corpses, mouse wheel to select items, left mouse to use item, and right mouse to hack devices">
-            <p class="controls-touch">Move with the left joystick; push fully to run. Aim and use items with the right joystick. Tap devices or servers to hack, or use Radar. Tap the weapon card to switch equipment. Tap Action to reload or steal a nametag; hold it near a corpse to dispose of the body. Otherwise, Action attempts a hack at the cursor.</p>
+            <p class="controls-touch">Move with the right joystick; push fully to run. Aim and use items with the left joystick. Tap devices or servers to hack, or use Radar. Tap the weapon card to switch equipment. Tap Action to reload or steal a nametag; hold it near a corpse to dispose of the body. Otherwise, Action attempts a hack at the cursor.</p>
           </div>
           <div class="lobby-guide-team blue" id="lobbyBlueControls">
             <h3>BLUE - SECURITY</h3>
             <p class="lobby-goal"><strong>Goal: Protect servers</strong></p>
             <img class="controls-art" src="keys/Blue%20Controls.png" alt="Blue controls: WASD or arrow keys to walk, Shift to run, Tab for radar, Space to reload, mouse wheel to select items, left mouse to use or alert, and right mouse to counter-hack a device">
-            <p class="controls-touch">Tap a guard on radar to possess it. Move with the left joystick; push fully to run. Aim and use items with the right joystick. Tap the weapon card to switch equipment, Action to reload, or Release to return to radar. Tap hacked devices or extracting servers to counterhack, or use Action at the cursor. Use EMP and Blackout on radar.</p>
+            <p class="controls-touch">Tap a guard on radar to possess it. Move with the right joystick; push fully to run. Aim and use items with the left joystick. Tap the weapon card to switch equipment, Action to reload, or Release to return to radar. Tap hacked devices or extracting servers to counterhack, or use Action at the cursor. Use EMP and Blackout on radar.</p>
           </div>
         </div>
       </details>
@@ -127,14 +127,16 @@
       <div id="chargeQuick" aria-label="Hacking charges"></div>
     </div>
     <div id="touchControls" aria-label="Touch controls">
-      <div id="touchJoystick" role="application" aria-label="Movement joystick; push fully to run"><span id="touchStick"></span></div>
-      <div id="touchRightControls">
-        <button id="touchRadar" type="button">Radar</button>
-        <div id="touchAimJoystick" role="application" aria-label="Aim joystick; push fully to use item"><span id="touchAimStick"></span></div>
+      <div id="touchLeftControls">
         <div id="touchActions">
           <button id="touchItem" type="button" aria-label="Cycle equipment"></button>
           <button id="touchContext" type="button">Action</button>
         </div>
+        <div id="touchAimJoystick" role="application" aria-label="Aim joystick; push fully to use item"><span id="touchAimStick"></span></div>
+      </div>
+      <div id="touchRightControls">
+        <button id="touchRadar" type="button">Radar</button>
+        <div id="touchJoystick" role="application" aria-label="Movement joystick; push fully to run"><span id="touchStick"></span></div>
       </div>
     </div>
     <div id="counter" class="overlay hidden">
@@ -164,6 +166,6 @@
   <script src="wall-destruction.js?v=1"></script>
   <script src="camera-visibility.js?v=1"></script>
   <script src="drawing.js?v=1"></script>
-  <script src="client.js?v=touch-14"></script>
+  <script src="client.js?v=touch-15"></script>
 </body>
 </html>

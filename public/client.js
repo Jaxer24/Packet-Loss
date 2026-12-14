@@ -53,6 +53,7 @@ let disposalLine = null;
 let lastAim = 0; // last shooter-view aim angle (kept while a radar is open)
 const keys = {};
 const mouse = { x: 0, y: 0, down: false };
+const TOUCH_AIM_RANGE = 200;
 const touch = { moveX: 0, moveY: 0, joystick: null, aimJoystick: null, aimX: 0, aimY: 0, aimActive: false, aimFire: false, canvas: null, canvasPoint: null, canvasStart: null, pinch: null, context: null, run: false };
 const disp = {}; // smoothed display positions, keyed by entity
 const isTouchMode = () => $("game").classList.contains("touch-mode");
@@ -83,17 +84,17 @@ const tutorialSteps = {
 };
 const touchTutorialText = {
   red: {
-    "Move and fight": "Move the left joystick a little to walk slowly, farther to walk faster, and fully outward to run. Touch the game view to aim, or aim with the right joystick and push it fully to use your item. Tap the weapon card to switch equipment.",
-    "Guns and noise": "Tap the weapon card to select the silenced pistol or SMG, then push the right joystick fully to fire. The SMG alerts nearby guards and marks your location for Blue; the pistol does not. Tap Action to reload.",
-    "Knife": "Tap the weapon card to select the knife, then push the right joystick fully to swing at close range. It makes no gunshot noise, but guards can still see you.",
-    "Grenades": "Tap the weapon card to select a grenade, then push the right joystick fully to throw it. The blast damages nearby players and guards, makes noise, and destroys nearby wall sections for the rest of the match. Doors are not destroyed.",
-    "Teleport and armor": "Tap the weapon card to select the teleport pad. Push the right joystick fully to place it, then release and push again to return. Armor absorbs damage. In this tutorial you start with all equipment, and get it back when you respawn.",
+    "Move and fight": "Move the right joystick a little to walk slowly, farther to walk faster, and fully outward to run. Touch the game view to aim, or aim with the left joystick and push it fully to use your item. Tap the weapon card to switch equipment.",
+    "Guns and noise": "Tap the weapon card to select the silenced pistol or SMG, then push the left joystick fully to fire. The SMG alerts nearby guards and marks your location for Blue; the pistol does not. Tap Action to reload.",
+    "Knife": "Tap the weapon card to select the knife, then push the left joystick fully to swing at close range. It makes no gunshot noise, but guards can still see you.",
+    "Grenades": "Tap the weapon card to select a grenade, then push the left joystick fully to throw it. The blast damages nearby players and guards, makes noise, and destroys nearby wall sections for the rest of the match. Doors are not destroyed.",
+    "Teleport and armor": "Tap the weapon card to select the teleport pad. Push the left joystick fully to place it, then release and push again to return. Armor absorbs damage. In this tutorial you start with all equipment, and get it back when you respawn.",
     "Radar and devices": "Tap Radar to open the map. Tap a device on radar or a nearby device in character view to hack it. Hacks use shared charges that recharge.",
     "Extract a server": "Get close to a server and tap it on radar or in character view. Touch each challenge to play. Keep your finger down for Maze. Use the movement joystick during extraction. Interrupted progress is saved.",
     "Survive": "Walk over lockers for supplies. Tap Action near a corpse to steal a nametag, or hold it to dispose of the body. If you die, wait to respawn or tap a spawn point for an early-reboot challenge.",
   },
   blue: {
-    "Radar and guards": "Tap a guard on radar to possess it. Move the left joystick farther to walk faster, or fully outward to run. Aim with the right joystick and push it fully to fire. Tap Release to return to radar.",
+    "Radar and guards": "Tap a guard on radar to possess it. Move the right joystick farther to walk faster, or fully outward to run. Aim with the left joystick and push it fully to fire. Tap Release to return to radar.",
     "Counter Red": "Tap hacked cameras or lasers to restore them, or open doors to close them. Tap an extracting server to start a counterhack challenge. Security actions use shared charges.",
   },
 };
@@ -905,7 +906,10 @@ function moveTouchAim(e) {
   $("touchAimStick").style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
   $("touchAimJoystick").classList.toggle("firing", touch.aimFire);
   const entity = myTeam === "red" ? snap.me : snap.me.guard;
-  if (touch.aimFire && !wasFiring && entity && entity.cur === "pad") act("use_equipped");
+  if (touch.aimFire !== wasFiring) {
+    sendInput(touch.aimFire && entity && entity.cur !== "pad");
+    if (touch.aimFire && entity && entity.cur === "pad") act("use_equipped");
+  }
 }
 
 $("touchAimJoystick").addEventListener("pointerdown", (e) => {
@@ -925,10 +929,12 @@ $("touchAimJoystick").addEventListener("pointermove", (e) => {
 });
 function releaseTouchAim(e) {
   if (e.pointerId !== touch.aimJoystick) return;
+  const wasFiring = touch.aimFire;
   touch.aimJoystick = null;
   touch.aimFire = false;
   $("touchAimStick").style.transform = "";
   $("touchAimJoystick").classList.remove("firing");
+  if (wasFiring) sendInput();
 }
 $("touchAimJoystick").addEventListener("pointerup", releaseTouchAim);
 $("touchAimJoystick").addEventListener("pointercancel", releaseTouchAim);
@@ -1169,7 +1175,7 @@ const isRadar = () =>
 
 // Send input about 30 times per second. During extraction, movement stays available
 // while firing and other actions are disabled; other minigames stop movement too.
-setInterval(() => {
+function sendInput(fireNow = false) {
   if (!snap || !map) {
     return;
   }
@@ -1197,13 +1203,13 @@ setInterval(() => {
     ay = w.y;
   const self = myTeam === "red" ? snap.me : snap.me.guard;
   if (touch.aimActive && canShoot && self) {
-    ax = self.x + touch.aimX * 100;
-    ay = self.y + touch.aimY * 100;
+    ax = self.x + touch.aimX * TOUCH_AIM_RANGE;
+    ay = self.y + touch.aimY * TOUCH_AIM_RANGE;
   } else if (isRadar() && self) {
     ax = self.x + Math.cos(lastAim) * 100;
     ay = self.y + Math.sin(lastAim) * 100;
   } // don't turn the character while on the radar
-  send({
+  const input = {
     t: "input",
     mx,
     my,
@@ -1213,8 +1219,11 @@ setInterval(() => {
     use: false,
     dispose: myTeam === "red" && spaceCorpseAction === "dispose",
     run,
-  });
-}, 33);
+  };
+  if (fireNow && input.fire) input.fireNow = true;
+  send(input);
+}
+setInterval(sendInput, 33);
 
 // Pick the closest eligible Red interaction near the clicked world position.
 function hackClick(w, notifyNoCharges = false, notifyMiss = false) {
@@ -1423,7 +1432,7 @@ function startMinigame(message) {
   }[message.game];
   if ($("game").classList.contains("touch-mode")) {
     $("minigameInstructions").textContent = touchInstructions[message.game] +
-      (message.purpose === "extraction" ? " Move player: left joystick." : "");
+      (message.purpose === "extraction" ? " Move player: right joystick." : "");
   } else {
     $("minigameInstructions").textContent = instructions[message.game] +
       (message.purpose === "extraction" ? " Move with WASD while playing." : "");
@@ -1908,8 +1917,8 @@ function drawShooter() {
   const maxY = Math.min(90, ch * 0.12);
   const scale = isTouchMode() ? 0.8 : 1;
   const joystickAim = touch.aimActive && !minigame && myTeam !== "spectator";
-  const aimOffsetX = joystickAim ? touch.aimX * 100 * scale : mouse.x - cw / 2;
-  const aimOffsetY = joystickAim ? touch.aimY * 100 * scale : mouse.y - ch / 2;
+  const aimOffsetX = joystickAim ? touch.aimX * TOUCH_AIM_RANGE * scale : mouse.x - cw / 2;
+  const aimOffsetY = joystickAim ? touch.aimY * TOUCH_AIM_RANGE * scale : mouse.y - ch / 2;
   const targetX = Math.max(-maxX, Math.min(maxX, aimOffsetX * 0.25));
   const targetY = Math.max(-maxY, Math.min(maxY, aimOffsetY * 0.25));
   shooterLook.x += (targetX - shooterLook.x) * 0.12;
@@ -2179,70 +2188,52 @@ function nearest(list, x, y, r) {
 }
 const DISPOSAL_MESSAGES = [
   "Placing rug over corpse...",
-  "Telling corpse it's a houseplant now...",
   "Arranging tiny flowers around corpse...",
   "Placing 'nothing to see here' sticker...",
   "Eating corpse...",
-  "Sacraficing corpse to the Devil...",
-  "Feeding corpse to inter-dimensional space worms...",
+  "Sacraficing corpse to Devil...",
   "Placing corpse in cardboard box",
   "Turning corpse face-down...",
-  "Teaching corpse to play dead...",
   "Stuffing corpse into shoe...",
-  "Teleporting corpse back to the future...",
+  "Sending corpse back to the future...",
   "Taking one last awkward selfie...",
   "Sprinkling evidence with glitter...",
   "Deleting corpse's browser history...",
   "Whispering, 'You saw nothing'...",
   "Waiting for awkwardness to pass...",
-  "Negotiating with corpse's spirit...",
   "Checking if Hell accepts walk ins...",
   "Waiting for screaming to stop...",
-  "Running `DELETE FROM corpses`...",
-  "Committing corpse to Git...",
+  "Running `DELETE * FROM corpses`...",
+  "Pushing corpse to Git...",
   "Sending corpse to garbage collection...",
   "Compressing corpse into a ZIP file...",
-  "Deploying corpse to production...",
   "Checking for zombie processes...",
   "Adding corpse to ignore list...",
-  "Deleting corpse recursively...",
   "Resolving fatal runtime error...",
   "Adding fake mustache...",
-  "Updating corpse's relationship status...",
   "Adding googly eyes...",
   "Calling someone who knows a guy...",
   "Placing wet floor sign on corpse...",
-  "Checking corpse for a return policy...",
-  "Placing corpse in lost-and-found...",
-  "Explaining the situation to a pigeon...",
-  "Uploading corpse to the cloud...",
-  "Giving corpse a non-disclosure agreement...",
-  "Removing corpse before shareholders arrive...",
+  "Uploading corpse to cloud...",
+  "Giving corpse non-disclosure agreement...",
   "Charging corpse a disposal fee...",
-  "Throwing corpse into haunted Uber...",
   "Stuffing corpse into piñata...",
-  "Offering corpse to a passing magician...",
-  "Checking if corpse has plot armor...",
-  "Calling Deadpool for cleanup...",
+  "Offering corpse to passing magician...",
+  "Checking corpse for plot armor...",
+  "Calling Deadpool...",
   "Sending corpse to another dimension...",
-  "Retconning corpse's birth...",
-  "Giving one final monologue to corpse ...",
-  "Liquidating corpse's assets...",
-  "Writing corpse off as 'business expense'...",
-  "Entering corpse into a pyramid scheme...",
-  "Entering corpse into a ponzi scheme...",
-  "Selling corpse on eBay as lightly-used...",
+  "Giving one final monologue...",
+  "Entering corpse into pyramid scheme...",
+  "Entering corpse into ponzi scheme...",
+  "Selling corpse on eBay 'lightly-used'...",
   "Explaining cryptocurrency to corpse...", 
-  "Sending corpse to the Nether...",
+  "Sending corpse to Nether...",
   "Sending corpse to lobby...",
   "Setting corpse on fire...",
-  "Realizing corpse is your long-lost father...",
-  "Offering corpse to the neighborhood raccoon...",
-  "Turning corpse into a cat tree...",
-  "Calling the crows for pickup...",
-  "Letting a pack of feral cats handle logistics...",
+  "Realizing corpse is my long-lost father...",
+  "Offering corpse to local raccoon...",
+  "Letting a pack of feral cats handle it...",
   "Convincing corpse this was his idea...",
-  "Disguising corpse as an exceptionally lazy dog...",
  
 ];
 
@@ -2407,11 +2398,11 @@ function updateHud() {
           : "Tap guards or devices, or empty space to alert. Drag to pan; pinch to zoom.")
           : "Tap a nearby server or device to hack. Drag to pan; pinch to zoom.";
     } else if (myTeam === "spectator") {
-      hint = "Move with the left joystick; push fully to run. Tap Radar for the map.";
+      hint = "Move with the right joystick; push fully to run. Tap Radar for the map.";
     } else {
       hint = touchContextHint || (myTeam === "blue"
-        ? "Tap hacked devices or extracting servers to counterhack. Use the right joystick to aim and fire."
-        : "Tap a device or server to hack. Use the right joystick to aim and use items.");
+        ? "Tap hacked devices or extracting servers to counterhack. Use the left joystick to aim and fire."
+        : "Tap a device or server to hack. Use the left joystick to aim and use items.");
     }
   }
   const blackoutPanel = myTeam === "red" && snap.dark
