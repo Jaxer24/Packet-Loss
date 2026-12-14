@@ -202,6 +202,7 @@ class Game {
     this.lockers = M.lockers.map((l) => ({ ...l, readyAt: 0 }));
     this.corpses = [];
     this.bullets = [];
+    this.fxSeq = 0;
     this.knifeSwings = [];
     this.grenades = [];
     this.pings = [];
@@ -1295,6 +1296,7 @@ class Game {
 
   spawnBullet(e, angle, dmg) {
     this.bullets.push({
+      id: ++this.fxSeq,
       x: e.x + Math.cos(angle) * 10,
       y: e.y + Math.sin(angle) * 10,
       vx: Math.cos(angle) * C.bulletSpeed,
@@ -1427,7 +1429,7 @@ class Game {
       if (this.wallState.destroy(blast)) this.wallBlasts.push(blast);
     }
     this.explosions = (this.explosions || []).concat([
-      { x: gr.x, y: gr.y, until: this.t + 0.2 },
+      { x: gr.x, y: gr.y, until: this.t + 0.2, id: ++this.fxSeq },
     ]);
   }
 
@@ -2111,7 +2113,7 @@ class Game {
         })),
       bullets: this.bullets
         .filter((b) => see(b.x, b.y))
-        .map((b) => ({ x: r(b.x), y: r(b.y), vx: r(b.vx), vy: r(b.vy) })),
+        .map((b) => ({ i: b.id, x: r(b.x), y: r(b.y), vx: r(b.vx), vy: r(b.vy) })),
       knifeSwings: this.knifeSwings
         .filter((swing) => swing.until > this.t &&
           (swing.source === v || (v.team === "red" && swing.source.kind === "red") ||
@@ -2136,6 +2138,7 @@ class Game {
       boom: (this.explosions || [])
         .filter((e) => see(e.x, e.y))
         .map((e) => ({
+          i: e.id,
           x: r(e.x),
           y: r(e.y),
           p: Math.max(0, Math.min(1, 1 - (e.until - this.t) / 0.2)),

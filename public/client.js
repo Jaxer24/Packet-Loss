@@ -249,8 +249,54 @@ music.addEventListener("error", () => {
   $("musicStatus").textContent = "Music could not load. Check the audio file.";
   console.error("Music could not load:", music.error);
 });
-async function api(url, body) {
-  const res = await fetch(url, {
+// ---------- sound effects ----------
+// Effects follow the music controls: silent unless music is playing, and scaled by its volume slider.
+const SFX_FILES = {
+  shot: "Gunshot Sound Effect.mp3",
+  whoosh: "Sci Fi Whoosh Sound Effect.mp3",
+  grenade: "Grenade sound Effect.mp3",
+};
+const sfxAudio = {};
+for (const [name, file] of Object.entries(SFX_FILES)) {
+  sfxAudio[name] = new Audio(encodeURI(file));
+  sfxAudio[name].preload = "auto";
+}
+let lastFxId = 0;
+function playSfx(name, gain = 1) {
+  if (!musicEnabled || music.paused || gain <= 0) return;
+  const volume = Math.min(1, Number(musicVolume.value) / 100 * gain);
+  if (volume <= 0) return;
+  const sound = sfxAudio[name].cloneNode();
+  sound.volume = volume;
+  sound.play().catch(() => {});
+}
+function soundGain(x, y, from) {
+  if (!from) return 1;
+  return Math.max(0, 1 - Math.hypot(x - from.x, y - from.y) / 900);
+}
+function snapshotSounds(prev, next) {
+  const listener = myTeam === "blue" ? next.me.guard : next.me;
+  const maxId = Math.max(0, ...(next.bullets || []).map((b) => b.i || 0),
+    ...(next.boom || []).map((b) => b.i || 0));
+  if (!prev || maxId < lastFxId - 50) {
+    lastFxId = maxId;
+    return;
+  }
+  let shots = 0;
+  for (const b of next.bullets || []) {
+    if (b.i > lastFxId && shots < 3) {
+      shots++;
+      playSfx("shot", soundGain(b.x, b.y, listener));
+    }
+  }
+  for (const boom of next.boom || []) {
+    if (boom.i > lastFxId) playSfx("grenade", soundGain(boom.x, boom.y, listener));
+  }
+  lastFxId = Math.max(lastFxId, maxId);
+  const was = myTeam === "blue" ? prev.me.guard : prev.me;
+  if (was && listener && !!was.padSet !== !!listener.padSet) playSfx("whoosh");
+}
+async function api(url, body) {  const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body || {}),
@@ -516,7 +562,9 @@ function onMessage(m) {
     const wasRadar = isRadar();
     const wasAlive = snap && myTeam === "red" ? snap.me.alive : null;
     const shotsBefore = snap ? ownRounds(snap) : 0;
+    const previousSnap = snap;
     snap = m;
+    snapshotSounds(previousSnap, m);
     if (ownRounds(m) < shotsBefore) shakeUntil = performance.now() + SHAKE_MS;
     trackSnapshotPositions(m);
     if (myTeam === "red" && wasAlive !== null && wasAlive !== m.me.alive) {
