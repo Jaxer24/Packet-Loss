@@ -1549,8 +1549,17 @@ $("minigameCancel").onclick = () => finishMinigame(false, "You gave up the chall
 
 // ---------- drawing ----------
 function resize() {
-  cv.width = fog.width = innerWidth;
-  cv.height = fog.height = innerHeight;
+  cv.width = innerWidth;
+  cv.height = innerHeight;
+  syncFogSize();
+}
+// Touch devices draw the fog layer at half resolution; it is smooth, so the loss is invisible.
+function syncFogSize() {
+  const scale = isTouchMode() ? 0.5 : 1;
+  const w = Math.max(1, Math.round(cv.width * scale));
+  const h = Math.max(1, Math.round(cv.height * scale));
+  if (fog.width !== w) fog.width = w;
+  if (fog.height !== h) fog.height = h;
 }
 addEventListener("resize", resize);
 resize();
@@ -1654,7 +1663,7 @@ function drawWorld(radar) {
     const size = 40;
     ctx.save();
     ctx.shadowColor = l.r ? "#2fd17a" : "transparent";
-    ctx.shadowBlur = l.r ? 12 : 0;
+    ctx.shadowBlur = l.r && !isTouchMode() ? 12 : 0;
     if (lockerImg.complete && lockerImg.naturalWidth) {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(lockerImg, k.x - size / 2, k.y - size / 2, size, size);
@@ -1887,10 +1896,13 @@ function drawKnifeSwings() {
 // Draw fog on a separate canvas, then cut out the lit radius or dark-mode vision cone.
 function drawVision(cx, cy, aim, nightVision) {
   const dark = snap.dark > 0 && !nightVision;
+  syncFogSize();
+  const fogScale = fog.width / cv.width;
+  fx.setTransform(fogScale, 0, 0, fogScale, 0, 0);
   fx.globalCompositeOperation = "source-over";
-  fx.clearRect(0, 0, fog.width, fog.height);
+  fx.clearRect(0, 0, cv.width, cv.height);
   fx.fillStyle = dark ? "rgba(0,0,0,0.96)" : "rgba(0,0,0,0.6)";
-  fx.fillRect(0, 0, fog.width, fog.height);
+  fx.fillRect(0, 0, cv.width, cv.height);
   fx.globalCompositeOperation = "destination-out";
   const hole = (r, cone) => {
     r *= cam.s;
@@ -1915,7 +1927,7 @@ function drawVision(cx, cy, aim, nightVision) {
   } else {
     hole(cfg.litRadius, false);
   }
-  ctx.drawImage(fog, 0, 0);
+  ctx.drawImage(fog, 0, 0, cv.width, cv.height);
 }
 
 function heldEquipment(entity) {
@@ -2474,8 +2486,15 @@ function updateHud() {
 }
 
 // The animation loop renders the most recent snapshot; networking runs independently.
+let lastDrawAt = 0;
 function frame() {
   requestAnimationFrame(frame);
+  // Touch devices draw at ~30fps, matching the server tick rate.
+  if (isTouchMode()) {
+    const now = performance.now();
+    if (now - lastDrawAt < 28) return;
+    lastDrawAt = now;
+  }
   if (!snap || !map || $("game").classList.contains("hidden")) {
     return;
   }
