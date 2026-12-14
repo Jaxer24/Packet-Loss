@@ -515,7 +515,9 @@ function onMessage(m) {
   } else if (m.t === "snap") {
     const wasRadar = isRadar();
     const wasAlive = snap && myTeam === "red" ? snap.me.alive : null;
+    const shotsBefore = snap ? ownRounds(snap) : 0;
     snap = m;
+    if (ownRounds(m) < shotsBefore) shakeUntil = performance.now() + SHAKE_MS;
     trackSnapshotPositions(m);
     if (myTeam === "red" && wasAlive !== null && wasAlive !== m.me.alive) {
       redRadar = false;
@@ -646,6 +648,21 @@ fetch("/api/me").then(async (r) => {
     show("auth");
   }
 });
+
+// ---------- shooting screen shake ----------
+// A drop in the controlled gun's ammo count (not a reload) triggers a brief camera shake.
+const SHAKE_MS = 90;
+const SHAKE_PIXELS = 2.5;
+let shakeUntil = 0;
+function ownRounds(s) {
+  const entity = myTeam === "red" ? s.me : myTeam === "blue" && s.me ? s.me.guard : null;
+  return entity && entity.guns ? (entity.guns.pistol || 0) + (entity.guns.smg || 0) : 0;
+}
+function shakeOffset() {
+  const left = shakeUntil - performance.now();
+  if (left <= 0) return 0;
+  return (Math.random() * 2 - 1) * SHAKE_PIXELS * left / SHAKE_MS;
+}
 
 // ---------- snapshot smoothing ----------
 // Snapshots arrive at the server tick rate (30Hz). Entities are eased from their previous
@@ -2064,7 +2081,7 @@ function drawShooter() {
     mouse.x = playerScreenX + aimOffsetX;
     mouse.y = playerScreenY + aimOffsetY;
   }
-  ctx.setTransform(scale, 0, 0, scale, cam.ox, cam.oy);
+  ctx.setTransform(scale, 0, 0, scale, cam.ox + shakeOffset(), cam.oy + shakeOffset());
   drawWorld(false);
   drawDashTracer(sp);
   drawDebug();
