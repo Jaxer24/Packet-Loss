@@ -70,7 +70,7 @@ kbd { display: inline-block; min-width: 20px; margin-right: 2px; padding: 1px 5p
 ul { padding-left: 18px; min-height: 60px; }
 .help { font-size: 13px; line-height: 1.5; color: #aab8c8; }
 #musicControls { position: fixed; top: 12px; right: 12px; z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 220px; }
-#settingsPanel { width: 200px; max-width: calc(100vw - 24px); padding: 10px; background: rgba(8, 15, 23, .96); border: 1px solid #42546b; border-radius: 6px; box-shadow: 0 2px 8px #0009; }
+#settingsPanel { width: 200px; max-width: calc(100vw - 24px); max-height: calc(100vh - 70px); max-height: calc(100dvh - 70px); overflow-y: auto; overscroll-behavior: contain; padding: 10px; background: rgba(8, 15, 23, .96); border: 1px solid #42546b; border-radius: 6px; box-shadow: 0 2px 8px #0009; }
 #settingsPanel label { display: block; margin-top: 10px; color: #d7e0ea; font-size: 12px; }
 #settingsPanel input[type="range"] { padding: 0; margin: 8px 0 0; accent-color: #6ff2a8; }
 #musicStatus { color: #fff; background: rgba(8, 15, 23, .93); font-size: 12px; padding: 4px 6px; border-radius: 4px; }
@@ -184,8 +184,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 #game.touch-mode #log div { padding: 4px 6px; line-height: 1.2; }
 #game.touch-mode #log div::before { display: none; }
 #game.touch-mode #log div:nth-last-child(n + 3) { display: none; }
-#game.touch-mode #hint { bottom: 155px; max-width: min(260px, 42vw); padding: 4px 6px; font-size: 11px; line-height: 1.2; }
+#game.touch-mode #hint { left: calc((100vw + 122px - min(250px, 42vw)) / 2); bottom: 8px; max-width: min(260px, calc(100vw - min(250px, 42vw) - 140px)); padding: 4px 6px; font-size: 11px; line-height: 1.2; }
 #game.touch-mode #blueRadarControls { bottom: 110px; }
+#game.touch-mode #blueRadarControls:not(.hidden) ~ #hint { left: 50%; max-width: min(260px, calc(100vw - 270px)); }
 #game.touch-mode.extraction-active #touchActions { left: 200px; right: auto; bottom: 8px; width: 110px; justify-content: flex-start; }
 #game.touch-mode.extraction-active #serverStatus { left: 130px; right: auto; top: auto; bottom: 8px; }
 #game.touch-mode.extraction-active #hint { display: none; }

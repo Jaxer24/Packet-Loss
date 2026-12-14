@@ -5,6 +5,7 @@ const MAZE_TRAIL_SPEED = 90;
 const GATE_SPEED = 175;
 const METEOR_SPEED_MULTIPLIER = 1.25;
 const CHASING_GHOST_SPEED = 70;
+const GHOST_SPAWN_DELAY_SECONDS = 2;
 const FINISH_MINIGAMES = new Set(["maze", "pacman", "routing"]);
 
 class MouseMinigame {
@@ -86,7 +87,13 @@ class MouseMinigame {
   }
 
   onDown(event) {
-    if (this.ended || this.playStarted !== null || event.button !== 0) return;
+    if (this.ended || event.button !== 0) return;
+    if (this.playStarted !== null) {
+      if (this.pointerType !== "touch" || this.pointerId !== null || event.pointerType !== "touch") return;
+      this.pointerId = event.pointerId;
+      this.onMove(event);
+      return;
+    }
     if (this.remainingSeconds() <= 0) return this.end(false, this.timeoutReason());
     const position = this.eventPosition(event);
     if (position.x < 0 || position.x > this.canvas.width ||
@@ -152,14 +159,14 @@ class MouseMinigame {
 
   onPointerEnd(event) {
     if (!this.ended && this.pointerType === "touch" && event.pointerId === this.pointerId) {
-      this.end(false, "Keep your finger on the challenge until it finishes.");
+      this.pointerId = null;
     }
   }
 
   beginPlaying() {
     if (this.playStarted !== null) return;
     this.playStarted = performance.now();
-    this.ghostUpdatedAt = this.playStarted;
+    this.ghostUpdatedAt = this.playStarted + GHOST_SPAWN_DELAY_SECONDS * 1000;
     this.onStart();
   }
 
@@ -300,28 +307,31 @@ class MouseMinigame {
         }
       }
     } else if (this.type === "pacman") {
-      const ghost = this.chasingGhost;
-      const dx = this.pointer.x - ghost.x, dy = this.pointer.y - ghost.y;
-      const distance = Math.hypot(dx, dy);
-      const step = Math.min(distance, Math.max(0, now - this.ghostUpdatedAt) / 1000 *
-        CHASING_GHOST_SPEED * (1 + this.difficulty * 0.7));
-      if (distance > 0) {
-        ghost.x += dx / distance * step;
-        ghost.y += dy / distance * step;
-      }
-      this.ghostUpdatedAt = now;
       for (const dot of this.dots) {
         if (!dot.taken && this.pointer && Math.hypot(this.pointer.x - dot.x, this.pointer.y - dot.y) < 13) dot.taken = true;
         ctx.fillStyle = dot.taken ? "#263548" : "#ffe98a";
         ctx.beginPath(); ctx.arc(dot.x, dot.y, 4, 0, Math.PI * 2); ctx.fill();
       }
-      for (let i = 0; i < 3; i++) {
-        const ghostSpeed = 1 + this.difficulty * 0.7;
-        const x = i === 0 ? ghost.x : 200 + Math.sin(elapsed * ghostSpeed * (0.9 + i * 0.18) + i * 2.1) * (155 - i * 20);
-        const y = i === 0 ? ghost.y : 120 + Math.cos(elapsed * ghostSpeed * (1.1 + i * 0.22) + i * 1.7) * (80 - i * 12);
-        ctx.fillStyle = ["#ff5c7a", "#8a7dff", "#5ab0ff"][i];
-        ctx.beginPath(); ctx.arc(x, y, 12, Math.PI, 0); ctx.lineTo(x + 12, y + 12); ctx.lineTo(x, y + 7); ctx.lineTo(x - 12, y + 12); ctx.closePath(); ctx.fill();
-        if (this.pointer && Math.hypot(this.pointer.x - x, this.pointer.y - y) < 20) return this.end(false, "A ghost caught your cursor.");
+      const ghostElapsed = elapsed - GHOST_SPAWN_DELAY_SECONDS;
+      if (ghostElapsed >= 0) {
+        const ghost = this.chasingGhost;
+        const dx = this.pointer.x - ghost.x, dy = this.pointer.y - ghost.y;
+        const distance = Math.hypot(dx, dy);
+        const step = Math.min(distance, Math.max(0, now - this.ghostUpdatedAt) / 1000 *
+          CHASING_GHOST_SPEED * (1 + this.difficulty * 0.7));
+        if (distance > 0) {
+          ghost.x += dx / distance * step;
+          ghost.y += dy / distance * step;
+        }
+        this.ghostUpdatedAt = now;
+        for (let i = 0; i < 3; i++) {
+          const ghostSpeed = 1 + this.difficulty * 0.7;
+          const x = i === 0 ? ghost.x : 200 + Math.sin(ghostElapsed * ghostSpeed * (0.9 + i * 0.18) + i * 2.1) * (155 - i * 20);
+          const y = i === 0 ? ghost.y : 120 + Math.cos(ghostElapsed * ghostSpeed * (1.1 + i * 0.22) + i * 1.7) * (80 - i * 12);
+          ctx.fillStyle = ["#ff5c7a", "#8a7dff", "#5ab0ff"][i];
+          ctx.beginPath(); ctx.arc(x, y, 12, Math.PI, 0); ctx.lineTo(x + 12, y + 12); ctx.lineTo(x, y + 7); ctx.lineTo(x - 12, y + 12); ctx.closePath(); ctx.fill();
+          if (this.pointer && Math.hypot(this.pointer.x - x, this.pointer.y - y) < 20) return this.end(false, "A ghost caught your cursor.");
+        }
       }
       if (this.dots.every((dot) => dot.taken)) return this.end(true);
     } else if (this.type === "routing") {

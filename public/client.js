@@ -1296,7 +1296,7 @@ function startMinigame(message) {
     flappy: "Fly through the blue gates.",
     maze: "Click anywhere to start, then complete 2 mazes while avoiding the advancing lava trail.",
     meteors: "Avoid the falling meteors.",
-    pacman: "Collect all yellow dots and avoid the ghosts. The red ghost follows your cursor.",
+    pacman: "Collect all yellow dots. Ghosts appear after 2 seconds; the red ghost follows your cursor.",
     routing: "Complete 2 screens by sweeping through the numbered nodes in order.",
     orbit: "Keep the cursor inside the moving blue orbit ring.",
     scanner: "Stay inside the moving green scanner zone.",
@@ -1305,7 +1305,7 @@ function startMinigame(message) {
     flappy: "Fly through the blue gates.",
     maze: "Follow both paths; avoid the red trail.",
     meteors: "Avoid the falling meteors.",
-    pacman: "Collect the yellow dots; avoid the ghosts.",
+    pacman: "Collect the dots; ghosts appear after 2 seconds.",
     routing: "Trace the numbered nodes in order twice.",
     orbit: "Stay inside the moving blue ring.",
     scanner: "Stay inside the moving green zone.",
@@ -1318,7 +1318,7 @@ function startMinigame(message) {
   }[message.game];
   if ($("game").classList.contains("touch-mode")) {
     $("minigameInstructions").textContent = touchInstructions[message.game] +
-      (message.purpose === "extraction" ? " Hold here; move with the joystick." : " Keep your finger down.");
+      (message.purpose === "extraction" ? " Move here; use the joystick to move your player." : " Touch to move.");
   } else {
     $("minigameInstructions").textContent = instructions[message.game] +
       (message.purpose === "extraction" ? " Move with WASD while playing." : "");
