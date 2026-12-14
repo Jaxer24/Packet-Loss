@@ -214,21 +214,21 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 #game.touch-mode.extraction-active #hint { display: none; }
 #game.touch-mode.extraction-active .extraction-overlay { justify-content: flex-end; padding: 45px 6px 6px; }
 #game.touch-mode.movement-right.extraction-active .extraction-overlay { justify-content: flex-start; }
-#game.touch-mode.extraction-active .minigame-card { width: min(calc(100vw - 142px), max(350px, calc(166.667vh - 215.333px))); max-height: calc(100vh - 50px); padding: 8px; }
-#game.touch-mode .minigame-card { width: min(calc(100vw - 24px), max(300px, calc(166.667vh - 148.667px))); font-size: 13px; padding: 8px; }
+#game.touch-mode.extraction-active .minigame-card { width: min(calc(100vw - 142px), max(280px, calc(166.667vh - 315.333px))); max-height: calc(100vh - 50px); padding: 8px; }
+#game.touch-mode .minigame-card { width: min(calc(100vw - 24px), max(240px, calc(166.667vh - 248.667px))); font-size: 13px; padding: 8px; }
 #game.touch-mode .minigame-card h2, #game.touch-mode #minigameProgress { display: none; }
 #game.touch-mode .minigame-card p { margin: 3px 0; }
 #game.touch-mode #minigameInstructions { font-size: 12px; line-height: 1.15; }
 #game.touch-mode .minigame-actions { display: flex; align-items: center; justify-content: center; gap: 5px; }
 #game.touch-mode .minigame-actions p { font-size: 11px; white-space: nowrap; }
 #game.touch-mode .minigame-actions button { padding: 6px 8px; white-space: nowrap; }
-#game.touch-mode #minigameCanvas { width: min(100%, calc(166.667vh - 166.667px)); height: auto; margin: auto; }
-#game.touch-mode.extraction-active #minigameCanvas { width: min(100%, calc(166.667vh - 233.333px)); }
+#game.touch-mode #minigameCanvas { width: min(100%, calc(166.667vh - 266.667px)); height: auto; margin: auto; }
+#game.touch-mode.extraction-active #minigameCanvas { width: min(100%, calc(166.667vh - 333.333px)); }
 @media (max-width: 600px) {
   #game.touch-mode #bottomLeftHud { left: calc(50% - 33px); right: 74px; top: 60px; }
   #game.touch-mode.extraction-active .extraction-overlay { padding-top: 102px; }
-  #game.touch-mode.extraction-active .minigame-card { width: min(calc(100vw - 142px), max(350px, calc(166.667vh - 315.333px))); max-height: calc(100vh - 108px); }
-  #game.touch-mode.extraction-active #minigameCanvas { width: min(100%, calc(166.667vh - 333.333px)); }
+  #game.touch-mode.extraction-active .minigame-card { width: min(calc(100vw - 142px), max(280px, calc(166.667vh - 415.333px))); max-height: calc(100vh - 108px); }
+  #game.touch-mode.extraction-active #minigameCanvas { width: min(100%, calc(166.667vh - 433.333px)); }
 }
 @media (max-width: 520px) {
   #game.touch-mode #hint, #game.touch-mode.movement-right #hint { left: 50%; right: auto; bottom: 200px; transform: translateX(-50%); max-width: min(260px, calc(100vw - 24px)); }
