@@ -132,7 +132,7 @@ class MouseMinigame {
         let target = this.maze[this.mazeIndex + 1];
         // The inside edge of the path can pass sqrt(2) * its radius from a corner.
         while (target && Math.hypot(point.x - target.x, point.y - target.y) <=
-            (this.mazeIndex === this.maze.length - 2 ? 10 : Math.SQRT2 * this.mazeRadius)) {
+            (this.mazeIndex === this.maze.length - 2 ? this.mazeRadius * 0.75 : Math.SQRT2 * this.mazeRadius)) {
           this.mazeIndex++;
           target = this.maze[this.mazeIndex + 1];
         }
