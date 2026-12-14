@@ -59,6 +59,10 @@ const tutorialSteps = {
   red: [
     ["Your mission", "You are a Red hacker. Extract all three servers before time runs out. The match keeps running while these tips are open."],
     ["Move and fight", "Use WASD or the arrow keys to move and Shift to run. Aim with the mouse and left-click to use your item. Use 1-5 or the mouse wheel to select equipment."],
+    ["Guns and noise", "Press 1 for the pistol or 2 for the SMG, then left-click to fire. Gunshots mark your location for Blue and draw nearby guards to investigate. Press Space to reload."],
+    ["Knife", "Press 5 to equip the knife, then left-click to swing at close range. It makes no gunshot noise, but guards can still see you."],
+    ["Grenades", "Press 3 and left-click to throw a grenade. Its blast damages nearby players and guards, makes noise, and destroys nearby wall sections for the rest of the match. Doors are not destroyed."],
+    ["Teleport and armor", "Press 4 and click to place a teleport pad; click again with it equipped to return to that spot. Armor absorbs damage. In this tutorial you start with all equipment, and get it back when you respawn."],
     ["Radar and devices", "Press Tab for radar. Click a device on radar, or right-click it nearby, to hack doors, cameras, and lasers. Hacks use shared charges that recharge."],
     ["Extract a server", "Get close to a server and click it on radar or right-click it nearby. Complete the mouse challenges while extraction progresses. Guards and Blue are alerted; interrupted progress is saved."],
     ["Survive", "Walk over lockers for supplies. If you die, wait to respawn or click a spawn point to try an early-reboot challenge. Watch the HUD and server progress for updates."],
@@ -72,31 +76,44 @@ const tutorialSteps = {
   ],
 };
 let tutorialStep = 0;
+let tutorialMode = null;
 function renderTutorial() {
   const steps = tutorialSteps[myTeam];
   if (!steps) {
     $("tutorial").classList.add("hidden");
     return;
   }
-  $("tutorialProgress").textContent = `Tutorial ${tutorialStep + 1} / ${steps.length}`;
+  $("tutorialProgress").textContent = `${myTeam.toUpperCase()} tutorial ${tutorialStep + 1} / ${steps.length}`;
   $("tutorialTitle").textContent = steps[tutorialStep][0];
   $("tutorialText").textContent = steps[tutorialStep][1];
   $("tutorialBack").disabled = tutorialStep === 0;
-  $("tutorialNext").textContent = tutorialStep === steps.length - 1 ? "Finish" : "Next";
+  $("tutorialNext").textContent = tutorialStep === steps.length - 1
+    ? (myTeam === "red" ? "Move to Blue tutorial" : "Finish tutorial")
+    : "Next";
   $("tutorial").classList.remove("hidden");
 }
 $("tutorialBack").onclick = () => { tutorialStep--; renderTutorial(); $("tutorialBack").blur(); };
 $("tutorialNext").onclick = () => {
-  if (tutorialStep === tutorialSteps[myTeam].length - 1) $("tutorial").classList.add("hidden");
-  else { tutorialStep++; renderTutorial(); }
+  if (tutorialStep === tutorialSteps[myTeam].length - 1) {
+    if (myTeam === "red") {
+      tutorialMode = { team: "blue", status: "switching" };
+      tutorialStep = 0;
+    } else {
+      tutorialMode = null;
+    }
+    $("tutorial").classList.add("hidden");
+    send({ t: "leave_lobby" });
+  } else {
+    tutorialStep++;
+    renderTutorial();
+  }
   $("tutorialNext").blur();
 };
-$("tutorialClose").onclick = () => { $("tutorial").classList.add("hidden"); $("tutorialClose").blur(); };
-$("btnTutorial").onclick = () => {
-  tutorialStep = 0;
-  renderTutorial();
-  $("settingsPanel").classList.add("hidden");
-  $("settingsToggle").setAttribute("aria-expanded", "false");
+$("tutorialClose").onclick = () => {
+  tutorialMode = null;
+  $("tutorial").classList.add("hidden");
+  $("tutorialClose").blur();
+  send({ t: "leave_lobby" });
 };
 
 // ---------- helpers ----------
@@ -274,13 +291,27 @@ $("btnHardMode").onclick = () => send({ t: "hard_mode", enabled: !lobby.hardMode
 $("btnBack").onclick = () => send({ t: "lobby" });
 $("btnHost").onclick = () => send({ t: "host_lobby" });
 $("btnRandom").onclick = () => send({ t: "join_random" });
+$("btnStartTutorial").onclick = () => {
+  if (!ws || ws.readyState !== WebSocket.OPEN) {
+    $("lobbyError").textContent = "Not connected. Please reconnect before starting the tutorial.";
+    return;
+  }
+  $("lobbyError").textContent = "";
+  tutorialStep = 0;
+  tutorialMode = { team: "red", status: "hosting" };
+  $("btnStartTutorial").disabled = true;
+  send({ t: "host_tutorial" });
+};
 $("btnJoinCode").onclick = () => send({ t: "join_code", code: $("lobbyCodeInput").value });
 $("lobbyCodeInput").addEventListener("keydown", (event) => {
   if (event.key === "Enter") $("btnJoinCode").onclick();
 });
 $("btnPrivacy").onclick = () => send({ t: "lobby_privacy", private: !lobby.private });
 $("btnLeaveLobby").onclick = () => send({ t: "leave_lobby" });
-$("btnLeaveGame").onclick = () => send({ t: "leave_lobby" });
+$("btnLeaveGame").onclick = () => {
+  tutorialMode = null;
+  send({ t: "leave_lobby" });
+};
 $("btnSpectator").onclick = () => send({ t: "spectator_mode", enabled: myTeam !== "spectator" });
 $("btnLeaveEnd").onclick = () => send({ t: "leave_lobby" });
 
@@ -294,6 +325,8 @@ function connect() {
   );
   ws.onmessage = (e) => onMessage(JSON.parse(e.data));
   ws.onclose = () => {
+    tutorialMode = null;
+    $("btnStartTutorial").disabled = false;
     closeMinigame();
     respawnStarting = false;
     respawnSpawn = null;
@@ -317,10 +350,20 @@ function onMessage(m) {
     closeMinigame();
     $("lobbySelect").classList.remove("hidden");
     $("lobbyRoom").classList.add("hidden");
+    $("btnStartTutorial").classList.remove("hidden");
     $("lobbyError").textContent = "";
     $("endOverlay").classList.add("hidden");
     show("lobby");
+    if (tutorialMode && tutorialMode.status === "switching") {
+      tutorialMode.status = "hosting";
+      send({ t: "host_tutorial" });
+    } else {
+      tutorialMode = null;
+      $("btnStartTutorial").disabled = false;
+    }
   } else if (m.t === "lobby_error") {
+    tutorialMode = null;
+    $("btnStartTutorial").disabled = false;
     $("lobbyError").textContent = m.text;
     if (lobby) toast(m.text);
   } else if (m.t === "lobby") {
@@ -329,6 +372,7 @@ function onMessage(m) {
     $("gameLobbyCode").textContent = m.code || "";
     $("lobbySelect").classList.add("hidden");
     $("lobbyRoom").classList.remove("hidden");
+    $("btnStartTutorial").classList.add("hidden");
     $("lobbyError").textContent = "";
     if (m.phase === "lobby") {
       closeMinigame();
@@ -338,12 +382,32 @@ function onMessage(m) {
       show("lobby");
       $("endOverlay").classList.add("hidden");
       renderLobby();
+      if (tutorialMode && (tutorialMode.status === "hosting" ||
+          tutorialMode.status === "choosing" || tutorialMode.status === "restarting")) {
+        const player = m.players.find((p) => p.name === myName);
+        if (m.host !== myName || !player) {
+          tutorialMode = null;
+          $("btnStartTutorial").disabled = false;
+          $("lobbyMsg").textContent = "Could not start the tutorial. Leave the lobby and try again.";
+        } else if (player.team !== tutorialMode.team) {
+          tutorialMode.status = "choosing";
+          send({ t: "team", team: tutorialMode.team });
+        } else {
+          tutorialMode.status = "starting";
+          send({ t: "start" });
+        }
+      }
     } else {
       if (m.phase === "ended") {
         $("tutorial").classList.add("hidden");
         closeMinigame();
         respawnStarting = false;
         respawnSpawn = null;
+        if (tutorialMode && tutorialMode.status === "playing") {
+          tutorialMode.status = "restarting";
+          tutorialMode.restarted = true;
+          send({ t: "lobby" });
+        }
       }
       show("game");
       $("endOverlay").classList.toggle("hidden", m.phase !== "ended");
@@ -369,10 +433,13 @@ function onMessage(m) {
     renderTeamControls();
     resetMatchControls();
     show("game");
-    $("btnTutorial").classList.toggle("hidden", !tutorialSteps[myTeam]);
-    if ($("tutorialEnabled").checked && tutorialSteps[myTeam]) {
-      tutorialStep = 0;
+    if (tutorialMode && tutorialMode.status === "starting" && myTeam === tutorialMode.team) {
+      tutorialMode.status = "playing";
       renderTutorial();
+      if (tutorialMode.restarted) {
+        tutorialMode.restarted = false;
+        toast("The match ended, so the tutorial match restarted.");
+      }
     } else {
       $("tutorial").classList.add("hidden");
     }
@@ -384,7 +451,6 @@ function onMessage(m) {
     renderSpectatorButton();
     resetMatchControls();
     $("tutorial").classList.add("hidden");
-    $("btnTutorial").classList.toggle("hidden", !tutorialSteps[myTeam]);
   } else if (m.t === "snap") {
     const wasRadar = isRadar();
     const wasAlive = snap && myTeam === "red" ? snap.me.alive : null;
@@ -452,7 +518,7 @@ function resetMatchControls() {
 }
 
 function renderSpectatorButton() {
-  const canSwitch = lobby && lobby.phase === "playing" &&
+  const canSwitch = !tutorialMode && lobby && lobby.phase === "playing" &&
     (myTeam === "red" || myTeam === "blue" || (myTeam === "spectator" && returnTeam));
   $("btnSpectator").classList.toggle("hidden", !canSwitch);
   $("btnSpectator").textContent = myTeam === "spectator"
@@ -979,6 +1045,7 @@ function startMinigame(message) {
   $("cmTimer").classList.remove("hidden", "timer-invisible");
   $("counter").classList.toggle("extraction-overlay", message.purpose === "extraction");
   $("counter").classList.toggle("transparent-minigame", message.purpose !== "respawn");
+  $("counter").classList.toggle("opaque-counterhack", myTeam === "blue" && message.purpose === "counterhack");
   $("game").classList.toggle("extraction-active", message.purpose === "extraction");
   $("counter").classList.remove("hidden");
 }
@@ -991,7 +1058,7 @@ function closeMinigame() {
   }
   minigame = null;
   $("game").classList.remove("extraction-active");
-  $("counter").classList.remove("extraction-overlay", "transparent-minigame");
+  $("counter").classList.remove("extraction-overlay", "transparent-minigame", "opaque-counterhack");
   $("counter").classList.add("hidden");
 }
 

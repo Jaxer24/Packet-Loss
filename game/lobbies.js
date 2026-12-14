@@ -44,16 +44,16 @@ class Lobbies {
   handle(name, msg) {
     if (!msg || typeof msg.t !== "string") return;
     const room = this.rooms.get(this.members.get(name));
-    if (msg.t === "host_lobby") {
+    if (msg.t === "host_lobby" || msg.t === "host_tutorial") {
       if (room) return this.send(name, { t: "lobby_error", text: "Leave your current lobby first." });
       const code = this.code();
-      const created = { code, private: true, game: null };
+      const created = { code, private: true, tutorial: msg.t === "host_tutorial", game: null };
       created.game = new Game((recipient, message) => {
         if (this.members.get(recipient) !== code) return;
         this.send(recipient, message.t === "lobby"
           ? { ...message, code, private: created.private }
           : message);
-      });
+      }, { tutorial: created.tutorial });
       this.rooms.set(code, created);
       this.join(name, created);
     } else if (msg.t === "join_random") {
@@ -67,6 +67,7 @@ class Lobbies {
       const code = typeof msg.code === "string" ? msg.code.trim().toUpperCase() : "";
       const target = this.rooms.get(code);
       if (!target) return this.send(name, { t: "lobby_error", text: "Lobby code not found." });
+      if (target.tutorial) return this.send(name, { t: "lobby_error", text: "Tutorial lobbies are solo only." });
       this.join(name, target);
     } else if (msg.t === "leave_lobby") {
       if (room) this.leave(name, room);
@@ -75,6 +76,9 @@ class Lobbies {
       if (!room || room.game.hostName() !== name || room.game.phase !== "lobby" ||
           typeof msg.private !== "boolean") {
         return this.send(name, { t: "lobby_error", text: "Only the host can change privacy while waiting." });
+      }
+      if (room.tutorial && !msg.private) {
+        return this.send(name, { t: "lobby_error", text: "Tutorial lobbies are solo only." });
       }
       room.private = msg.private;
       room.game.broadcastLobby();

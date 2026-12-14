@@ -43,8 +43,9 @@ const shuffle = (a) => {
 
 class Game {
   // send(username, messageObject) is provided by server.js and writes to that user's sockets
-  constructor(send) {
+  constructor(send, { tutorial = false } = {}) {
     this.send = send;
+    this.tutorial = tutorial;
     this.players = new Map(); // username -> player
     this.phase = "lobby"; // lobby | playing | ended
     this.result = null;
@@ -283,6 +284,12 @@ class Game {
       laserHitAt: 0,
       disposing: null,
     });
+    if (this.tutorial && !p.bot) {
+      p.guns.smg = C.smgAmmo;
+      p.grenades = C.maxGrenades;
+      p.armor = C.redMaxArmor;
+      p.hasPad = true;
+    }
     if (p.bot) {
       p.botThreat = null;
       p.botFleeUntil = 0;
