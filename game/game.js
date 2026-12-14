@@ -24,7 +24,10 @@ const KNIFE_COOLDOWN_SECONDS = 0.5;
 const KNIFE_EFFECT_SECONDS = 0.25;
 const MINIGAMES = ["flappy", "maze", "meteors", "pacman", "routing", "orbit", "scanner"];
 const FINISH_MINIGAMES = new Set(["maze", "pacman", "routing"]);
-const EQUIPMENT_ACTIONS = new Set(["reload", "knife", "weapon_cycle", "weapon_select", "use_equipped"]);
+const EQUIPMENT_ACTIONS = new Set(["reload", "knife", "weapon_cycle", "weapon_select", "use_equipped", "use_pad", "dash"]);
+const DASH_SPEED = 1000;
+const DASH_SECONDS = 0.16;
+const DASH_COOLDOWN_SECONDS = 2;
 const randomMinigame = () => MINIGAMES[Math.floor(Math.random() * MINIGAMES.length)];
 const GUNS = {
   pistol: { capacity: C.pistolAmmo, cd: 0.35, spread: 0, dmg: C.pistolDamage },
@@ -271,7 +274,7 @@ class Game {
       vy: 0,
       hp: C.redHp,
       lastDamageAt: null,
-      armor: 0,
+      armor: C.redMaxArmor,
       alive: true,
       guns: { pistol: C.pistolAmmo },
       grenades: 0,
@@ -598,6 +601,11 @@ class Game {
       this.selectWeapon(entity, player, String(action.weapon || ""));
     } else if (action.a === "use_equipped" && entity.cur === "pad") {
       this.fire(entity, this.t);
+    } else if (action.a === "dash") {
+      this.startDash(entity);
+    } else if (action.a === "use_pad" && (entity.hasPad || entity.pad)) {
+      this.usePad(entity, player);
+      if (!entity.hasPad && !entity.pad && entity.cur === "pad") entity.cur = "pistol";
     }
   }
 
@@ -829,6 +837,10 @@ class Game {
     if (!c) {
       return this.toPlayer(p, "No nametag to steal here.");
     }
+    this.takeTag(p, c);
+  }
+
+  takeTag(p, c) {
     c.tag = false;
     p.disguise = c.id;
     p.markerId = rid();
@@ -1511,8 +1523,29 @@ class Game {
     }
   }
 
+  startDash(entity) {
+    if (this.t < (entity.nextDash || 0) || entity.extraction) return;
+    const dx = entity.lastDirX, dy = entity.lastDirY;
+    if (!dx && !dy) return;
+    entity.dashDx = dx;
+    entity.dashDy = dy;
+    entity.dashUntil = this.t + DASH_SECONDS;
+    entity.nextDash = this.t + DASH_COOLDOWN_SECONDS;
+  }
+
   steer(e, input, speed, dt, blockDoors = true) {
     const len = Math.hypot(input.mx, input.my);
+    if (len > 0) {
+      e.lastDirX = input.mx / len;
+      e.lastDirY = input.my / len;
+    }
+    if (e.dashUntil > this.t) {
+      e.vx = e.dashDx * DASH_SPEED;
+      e.vy = e.dashDy * DASH_SPEED;
+      this.moveBody(e, e.vx * dt, e.vy * dt, blockDoors);
+      e.moving = true;
+      return;
+    }
     const multiplier = input.run && len > 0 ? C.runSpeedMultiplier : 1;
     const scale = speed * multiplier / Math.max(1, len);
     const tx = input.mx * scale;
@@ -1574,7 +1607,11 @@ class Game {
         p.disposing = c.dispose / C.corpseDisposeSeconds;
         if (c.dispose >= C.corpseDisposeSeconds) {
           this.corpses.splice(this.corpses.indexOf(c), 1);
-          this.toPlayer(p, "Guard corpse disposed.");
+          if (c.tag && !c.discovered && !p.disguise) {
+            this.takeTag(p, c);
+          } else {
+            this.toPlayer(p, "Guard corpse disposed.");
+          }
         }
       }
     }
@@ -1738,11 +1775,14 @@ class Game {
             continue;
           }
           if (distPointToSegment(tg.x, tg.y, b.x, b.y, nx, ny) < RADIUS + 2) {
-            this.damage(tg, b.dmg, {
+            const shooter = b.ownerKind === "guard"
+              ? this.guards.find((guard) => guard.id === b.owner) : null;
+            // Easy mode (hard mode off): AI guards deal 80% damage; possessed guards are unchanged.
+            const scale = !this.hardMode && shooter && !shooter.possessedBy ? 0.8 : 1;
+            this.damage(tg, b.dmg * scale, {
               x: b.x - b.vx, y: b.y - b.vy,
               silent: b.silent,
-              shooter: b.ownerKind === "guard"
-                ? this.guards.find((guard) => guard.id === b.owner) : null,
+              shooter,
             });
             hit = true;
             break;

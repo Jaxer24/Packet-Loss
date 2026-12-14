@@ -52,6 +52,7 @@ let lastBluePosition = null;
 let disposalLine = null;
 let lastAim = 0; // last shooter-view aim angle (kept while a radar is open)
 const keys = {};
+let lastMoveKey = { code: "", at: 0 };
 const mouse = { x: 0, y: 0, down: false };
 const TOUCH_AIM_RANGE = 200;
 const touch = { moveX: 0, moveY: 0, joystick: null, aimJoystick: null, aimX: 0, aimY: 0, aimActive: false, aimFire: false, canvas: null, canvasPoint: null, canvasStart: null, pinch: null, context: null, run: false };
@@ -750,6 +751,11 @@ addEventListener("keydown", (e) => {
   }
   if (e.code === "Space" && !keys.Space) beginContextAction();
   keys[e.code] = true;
+  if (["KeyW", "KeyA", "KeyS", "KeyD"].includes(e.code)) {
+    const now = performance.now();
+    if (lastMoveKey.code === e.code && now - lastMoveKey.at < 280 && snap && !isRadar()) act("dash");
+    lastMoveKey = { code: e.code, at: now };
+  }
   if (!snap) {
     return;
   }
@@ -1129,6 +1135,14 @@ function bindTouchAction(id, action) {
   });
 }
 bindTouchAction("touchRadar", toggleRadar);
+bindTouchAction("touchPad", () => {
+  if (!snap || minigame || isRadar()) return;
+  act("use_pad");
+});
+bindTouchAction("touchDash", () => {
+  if (!snap || minigame || isRadar()) return;
+  act("dash");
+});
 function cycleTouchItem() {
   if (!snap || minigame || isRadar()) return;
   const entity = myTeam === "red" ? snap.me : myTeam === "blue" ? snap.me.guard : null;
@@ -2414,6 +2428,11 @@ function updateTouchControls() {
   $("touchRadar").textContent = myTeam === "blue" ? "Release" : "Radar";
   $("touchItem").classList.toggle("hidden", !!extraction || radar || !character);
   $("touchContext").classList.toggle("hidden", !!extraction || radar || !character);
+  const padEntity = myTeam === "red" ? snap.me : myTeam === "blue" ? snap.me.guard : null;
+  const hasPad = !!padEntity && (padEntity.hasPad || padEntity.padSet);
+  $("touchDash").classList.toggle("hidden", !!extraction || radar || !character);
+  $("touchPad").classList.toggle("hidden", !!extraction || radar || !character || !hasPad);
+  if (hasPad) $("touchPad").textContent = padEntity.padSet ? "Teleport" : "Drop pad";
 }
 
 let hintTimer = null;
@@ -2577,3 +2596,4 @@ function frame() {
   updateHud();
 }
 requestAnimationFrame(frame);
+
