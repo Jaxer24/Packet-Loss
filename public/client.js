@@ -62,6 +62,34 @@ if (matchMedia("(pointer: coarse)").matches) {
   document.body.classList.add("touch-mode");
 }
 
+let movementOnRight = false;
+try {
+  movementOnRight = localStorage.getItem("packetLossMovementSide") === "right";
+} catch (error) {
+  console.warn("Could not load touch layout:", error);
+  $("touchLayoutStatus").textContent = "Could not load saved touch layout.";
+}
+function renderTouchLayout() {
+  $("game").classList.toggle("movement-right", movementOnRight);
+  const side = movementOnRight ? "right" : "left";
+  $("touchLayoutToggle").textContent = `Movement: ${side}`;
+  $("touchLayoutToggle").setAttribute("aria-label", `Swap joystick sides; movement currently ${side}`);
+}
+renderTouchLayout();
+$("touchLayoutToggle").onclick = () => {
+  resetTouchControls();
+  sendInput();
+  movementOnRight = !movementOnRight;
+  renderTouchLayout();
+  try {
+    localStorage.setItem("packetLossMovementSide", movementOnRight ? "right" : "left");
+    $("touchLayoutStatus").textContent = "";
+  } catch (error) {
+    console.warn("Could not save touch layout:", error);
+    $("touchLayoutStatus").textContent = "Could not save touch layout.";
+  }
+};
+
 const tutorialSteps = {
   red: [
     ["Your mission", "You are a Red hacker. Extract all three servers before time runs out. The match keeps running while these tips are open."],
@@ -84,17 +112,17 @@ const tutorialSteps = {
 };
 const touchTutorialText = {
   red: {
-    "Move and fight": "Move the right joystick a little to walk slowly, farther to walk faster, and fully outward to run. Touch the game view to aim, or aim with the left joystick and push it fully to use your item. Tap the weapon card to switch equipment.",
-    "Guns and noise": "Tap the weapon card to select the silenced pistol or SMG, then push the left joystick fully to fire. The SMG alerts nearby guards and marks your location for Blue; the pistol does not. Tap Action to reload.",
-    "Knife": "Tap the weapon card to select the knife, then push the left joystick fully to swing at close range. It makes no gunshot noise, but guards can still see you.",
-    "Grenades": "Tap the weapon card to select a grenade, then push the left joystick fully to throw it. The blast damages nearby players and guards, makes noise, and destroys nearby wall sections for the rest of the match. Doors are not destroyed.",
-    "Teleport and armor": "Tap the weapon card to select the teleport pad. Push the left joystick fully to place it, then release and push again to return. Armor absorbs damage. In this tutorial you start with all equipment, and get it back when you respawn.",
+    "Move and fight": "Move the movement joystick a little to walk slowly, farther to walk faster, and fully outward to run. Touch the game view to aim, or use the aim joystick and push it fully to use your item. Tap the weapon card to switch equipment.",
+    "Guns and noise": "Tap the weapon card to select the silenced pistol or SMG, then push the aim joystick fully to fire. The SMG alerts nearby guards and marks your location for Blue; the pistol does not. Tap Action to reload.",
+    "Knife": "Tap the weapon card to select the knife, then push the aim joystick fully to swing at close range. It makes no gunshot noise, but guards can still see you.",
+    "Grenades": "Tap the weapon card to select a grenade, then push the aim joystick fully to throw it. The blast damages nearby players and guards, makes noise, and destroys nearby wall sections for the rest of the match. Doors are not destroyed.",
+    "Teleport and armor": "Tap the weapon card to select the teleport pad. Push the aim joystick fully to place it, then release and push again to return. Armor absorbs damage. In this tutorial you start with all equipment, and get it back when you respawn.",
     "Radar and devices": "Tap Radar to open the map. Tap a device on radar or a nearby device in character view to hack it. Hacks use shared charges that recharge.",
     "Extract a server": "Get close to a server and tap it on radar or in character view. Touch each challenge to play. Keep your finger down for Maze. Use the movement joystick during extraction. Interrupted progress is saved.",
     "Survive": "Walk over lockers for supplies. Tap Action near a corpse to steal a nametag, or hold it to dispose of the body. If you die, wait to respawn or tap a spawn point for an early-reboot challenge.",
   },
   blue: {
-    "Radar and guards": "Tap a guard on radar to possess it. Move the right joystick farther to walk faster, or fully outward to run. Aim with the left joystick and push it fully to fire. Tap Release to return to radar.",
+    "Radar and guards": "Tap a guard on radar to possess it. Move the movement joystick farther to walk faster, or fully outward to run. Push the aim joystick fully to fire. Tap Release to return to radar.",
     "Counter Red": "Tap hacked cameras or lasers to restore them, or open doors to close them. Tap an extracting server to start a counterhack challenge. Security actions use shared charges.",
   },
 };
@@ -895,7 +923,8 @@ function moveTouchAim(e) {
   const scale = distance > radius ? radius / distance : 1;
   x *= scale;
   y *= scale;
-  if (distance >= radius * 0.12) {
+  if (distance >= radius * 0.15) {
+    touch.aimTapOnly = false;
     const aimScale = Math.min(distance / (radius * 0.75), 1) / distance;
     touch.aimX = (e.clientX - rect.left - rect.width / 2) * aimScale;
     touch.aimY = (e.clientY - rect.top - rect.height / 2) * aimScale;
@@ -917,6 +946,7 @@ $("touchAimJoystick").addEventListener("pointerdown", (e) => {
       !(myTeam === "red" ? snap.me.alive : myTeam === "blue" && snap.me.possessed && snap.me.guard)) return;
   e.preventDefault();
   touch.aimJoystick = e.pointerId;
+  touch.aimTapOnly = true;
   e.currentTarget.setPointerCapture(e.pointerId);
   moveTouchAim(e);
 });
@@ -934,7 +964,17 @@ function releaseTouchAim(e) {
   touch.aimFire = false;
   $("touchAimStick").style.transform = "";
   $("touchAimJoystick").classList.remove("firing");
-  if (wasFiring) sendInput();
+  const tap = touch.aimTapOnly && e.type === "pointerup" && !wasFiring;
+  touch.aimTapOnly = false;
+  if (tap && snap && !minigame && !isRadar()) {
+    const entity = myTeam === "red" ? snap.me : snap.me.guard;
+    if (entity && entity.cur === "pad") act("use_equipped");
+    else {
+      touch.aimTap = true;
+      sendInput(true);
+      setTimeout(() => { touch.aimTap = false; sendInput(); }, 120);
+    }
+  } else if (wasFiring) sendInput();
 }
 $("touchAimJoystick").addEventListener("pointerup", releaseTouchAim);
 $("touchAimJoystick").addEventListener("pointercancel", releaseTouchAim);
@@ -1215,7 +1255,7 @@ function sendInput(fireNow = false) {
     my,
     ax,
     ay,
-    fire: canShoot && (mouse.down || (touch.aimActive && touch.aimFire && !!self && self.cur !== "pad")),
+    fire: canShoot && (mouse.down || touch.aimTap || (touch.aimActive && touch.aimFire && !!self && self.cur !== "pad")),
     use: false,
     dispose: myTeam === "red" && spaceCorpseAction === "dispose",
     run,
@@ -1432,7 +1472,7 @@ function startMinigame(message) {
   }[message.game];
   if ($("game").classList.contains("touch-mode")) {
     $("minigameInstructions").textContent = touchInstructions[message.game] +
-      (message.purpose === "extraction" ? " Move player: right joystick." : "");
+      (message.purpose === "extraction" ? " Move with joystick." : "");
   } else {
     $("minigameInstructions").textContent = instructions[message.game] +
       (message.purpose === "extraction" ? " Move with WASD while playing." : "");
@@ -2398,11 +2438,11 @@ function updateHud() {
           : "Tap guards or devices, or empty space to alert. Drag to pan; pinch to zoom.")
           : "Tap a nearby server or device to hack. Drag to pan; pinch to zoom.";
     } else if (myTeam === "spectator") {
-      hint = "Move with the right joystick; push fully to run. Tap Radar for the map.";
+      hint = "Move with the movement joystick; push fully to run. Tap Radar for the map.";
     } else {
       hint = touchContextHint || (myTeam === "blue"
-        ? "Tap hacked devices or extracting servers to counterhack. Use the left joystick to aim and fire."
-        : "Tap a device or server to hack. Use the left joystick to aim and use items.");
+        ? "Tap hacked devices or extracting servers to counterhack. Use the aim joystick to aim and fire."
+        : "Tap a device or server to hack. Use the aim joystick to aim and use items.");
     }
   }
   const blackoutPanel = myTeam === "red" && snap.dark

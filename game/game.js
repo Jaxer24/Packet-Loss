@@ -848,7 +848,7 @@ class Game {
     } else if (entity.hasPad) {
       entity.pad = { x: entity.x, y: entity.y };
       this.toPlayer(player, "Pad placed. Click again with the pad equipped to teleport back.",
-        "Pad placed. Release and push the left joystick fully again to teleport back.");
+        "Pad placed. Release and push the aim joystick fully again to teleport back.");
     }
   }
 
@@ -883,7 +883,7 @@ class Game {
     } else if (prize === "pad") {
       p.hasPad = true;
       this.toPlayer(player, "Locker: teleport pad (press 4 and click to place or teleport)",
-        "Locker: teleport pad. Tap the weapon card to select it and use the left joystick.");
+        "Locker: teleport pad. Tap the weapon card to select it and use the aim joystick.");
     }
   }
 

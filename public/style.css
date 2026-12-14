@@ -76,6 +76,8 @@ ul { padding-left: 18px; min-height: 60px; }
 #settingsPanel { width: 200px; max-width: calc(100vw - 24px); max-height: calc(100vh - 70px); max-height: calc(100dvh - 70px); overflow-y: auto; overscroll-behavior: contain; padding: 10px; background: rgba(8, 15, 23, .96); border: 1px solid #42546b; border-radius: 6px; box-shadow: 0 2px 8px #0009; }
 #settingsPanel label { display: block; margin-top: 10px; color: #d7e0ea; font-size: 12px; }
 #settingsPanel input[type="range"] { padding: 0; margin: 8px 0 0; accent-color: #6ff2a8; }
+#touchLayoutSetting { display: none; margin-top: 10px; }
+body.touch-mode #touchLayoutSetting { display: block; }
 #musicStatus { color: #fff; background: rgba(8, 15, 23, .93); font-size: 12px; padding: 4px 6px; border-radius: 4px; }
 #musicStatus:empty { display: none; }
 summary { cursor: pointer; margin-top: 10px; }
@@ -166,10 +168,13 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 #touchAimJoystick { position: relative; }
 #touchAimJoystick::before { content: "AIM"; position: absolute; top: 7px; left: 0; right: 0; color: #d7e0ea; font-size: 10px; text-align: center; pointer-events: none; }
 #touchAimJoystick.firing { border-color: #ff8296; }
-#touchLeftControls, #touchRightControls { position: absolute; bottom: 12px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
-#touchLeftControls { left: 12px; width: min(250px, 42vw); align-items: flex-start; }
-#touchRightControls { right: 12px; align-items: flex-end; }
-#touchActions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 5px; width: 100%; pointer-events: none; }
+#touchWeaponControls, #touchMovementControls { position: absolute; bottom: 12px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
+#touchWeaponControls { right: 12px; width: min(250px, 42vw); align-items: flex-end; }
+#touchMovementControls { left: 12px; align-items: flex-start; }
+#touchActions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; width: 100%; pointer-events: none; }
+#game.movement-right #touchWeaponControls { left: 12px; right: auto; align-items: flex-start; }
+#game.movement-right #touchMovementControls { left: auto; right: 12px; align-items: flex-end; }
+#game.movement-right #touchActions { justify-content: flex-start; }
 #touchRadar, #touchActions button { min-height: 42px; padding: 7px 9px; background: #253f59e8; border: 1px solid #718196; touch-action: none; pointer-events: auto; }
 #touchActions button[aria-pressed="true"] { background: #1f8f5f; border-color: #9fffd0; }
 #game.touch-mode #touchItem { display: flex; align-items: center; gap: 5px; padding: 3px 5px; text-align: left; }
@@ -188,7 +193,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 #game.touch-mode #matchStatus .hud-heading { font-size: 9px; margin-bottom: 2px; }
 #game.touch-mode .hud-clock { font-size: 15px; }
 #game.touch-mode .respawn-clock { margin-top: 3px; font-size: 10px; }
-#game.touch-mode #serverStatus { top: auto; right: calc(min(250px, 42vw) + 14px); bottom: 8px; max-width: none; }
+#game.touch-mode #serverStatus { top: auto; left: calc(min(250px, 42vw) + 14px); right: auto; bottom: 8px; max-width: none; }
 #game.touch-mode .server-meters { gap: 4px; }
 #game.touch-mode .server-meter { width: 18px; height: 38px; }
 #game.touch-mode .server-meter-label { bottom: 2px; font-size: 9px; }
@@ -196,11 +201,15 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 #game.touch-mode #log div { padding: 4px 6px; line-height: 1.2; }
 #game.touch-mode #log div::before { display: none; }
 #game.touch-mode #log div:nth-last-child(n + 3) { display: none; }
-#game.touch-mode #hint { left: auto; right: calc(min(250px, 42vw) + 82px); bottom: 8px; transform: none; width: max-content; max-width: min(260px, calc(100vw - min(250px, 42vw) - 212px)); padding: 4px 6px; font-size: 11px; line-height: 1.2; }
+#game.touch-mode #hint { left: calc(min(250px, 42vw) + 82px); right: auto; bottom: 8px; transform: none; width: max-content; max-width: min(260px, calc(100vw - min(250px, 42vw) - 212px)); padding: 4px 6px; font-size: 11px; line-height: 1.2; }
+#game.touch-mode.movement-right #serverStatus { left: auto; right: calc(min(250px, 42vw) + 14px); }
+#game.touch-mode.movement-right #hint { left: auto; right: calc(min(250px, 42vw) + 82px); }
 #game.touch-mode #blueRadarControls { bottom: 110px; }
-#game.touch-mode.extraction-active #serverStatus { left: auto; right: 130px; top: auto; bottom: 8px; }
+#game.touch-mode.extraction-active #serverStatus { left: 130px; right: auto; top: auto; bottom: 8px; }
+#game.touch-mode.movement-right.extraction-active #serverStatus { left: auto; right: 130px; }
 #game.touch-mode.extraction-active #hint { display: none; }
-#game.touch-mode.extraction-active .extraction-overlay { justify-content: flex-start; padding: 45px 6px 6px; }
+#game.touch-mode.extraction-active .extraction-overlay { justify-content: flex-end; padding: 45px 6px 6px; }
+#game.touch-mode.movement-right.extraction-active .extraction-overlay { justify-content: flex-start; }
 #game.touch-mode.extraction-active .minigame-card { width: min(calc(100vw - 142px), max(350px, calc(166.667vh - 215.333px))); max-height: calc(100vh - 50px); padding: 8px; }
 #game.touch-mode .minigame-card { width: min(calc(100vw - 24px), max(300px, calc(166.667vh - 148.667px))); font-size: 13px; padding: 8px; }
 #game.touch-mode .minigame-card h2, #game.touch-mode #minigameProgress { display: none; }
@@ -218,7 +227,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
   #game.touch-mode.extraction-active #minigameCanvas { width: min(100%, calc(166.667vh - 333.333px)); }
 }
 @media (max-width: 520px) {
-  #game.touch-mode #hint { left: 50%; right: auto; bottom: 200px; transform: translateX(-50%); max-width: min(260px, calc(100vw - 24px)); }
+  #game.touch-mode #hint, #game.touch-mode.movement-right #hint { left: 50%; right: auto; bottom: 200px; transform: translateX(-50%); max-width: min(260px, calc(100vw - 24px)); }
 }
 @media (max-width: 430px) {
   #game.touch-mode #touchItem img { width: 28px; height: 22px; }
