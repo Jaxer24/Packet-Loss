@@ -53,7 +53,7 @@ let disposalLine = null;
 let lastAim = 0; // last shooter-view aim angle (kept while a radar is open)
 const keys = {};
 const mouse = { x: 0, y: 0, down: false };
-const touch = { moveX: 0, moveY: 0, joystick: null, canvas: null, run: false, hack: false };
+const touch = { moveX: 0, moveY: 0, joystick: null, canvas: null, canvasPoint: null, pinch: null, run: false, hack: false };
 const disp = {}; // smoothed display positions, keyed by entity
 if (matchMedia("(pointer: coarse)").matches) $("game").classList.add("touch-mode");
 
@@ -792,6 +792,8 @@ function resetTouchControls() {
   touch.moveY = 0;
   touch.joystick = null;
   touch.canvas = null;
+  touch.canvasPoint = null;
+  touch.pinch = null;
   touch.run = false;
   touch.hack = false;
   mouse.down = false;
@@ -838,10 +840,25 @@ $("touchJoystick").addEventListener("pointercancel", releaseTouchJoystick);
 $("touchJoystick").addEventListener("lostpointercapture", releaseTouchJoystick);
 
 cv.addEventListener("pointerdown", (e) => {
-  if (e.pointerType !== "touch" || touch.canvas !== null || !snap) return;
+  if (e.pointerType !== "touch" || !snap) return;
   e.preventDefault();
   $("game").classList.add("touch-mode");
   if (minigame) return;
+  if (touch.canvas !== null) {
+    if (!touch.pinch && isRadar() && radarView && panDrag) {
+      const x = e.clientX;
+      const y = e.clientY;
+      touch.pinch = {
+        pointerId: e.pointerId, x, y,
+        distance: Math.hypot(x - touch.canvasPoint.x, y - touch.canvasPoint.y),
+        centerX: (x + touch.canvasPoint.x) / 2,
+        centerY: (y + touch.canvasPoint.y) / 2,
+      };
+      panDrag.zoomed = true;
+      cv.setPointerCapture(e.pointerId);
+    }
+    return;
+  }
   if (touch.hack && !isRadar()) {
     const point = toWorld(e.clientX, e.clientY);
     if (myTeam === "red") {
@@ -855,19 +872,65 @@ cv.addEventListener("pointerdown", (e) => {
     return;
   }
   touch.canvas = e.pointerId;
+  touch.canvasPoint = { x: e.clientX, y: e.clientY };
   cv.setPointerCapture(e.pointerId);
   beginCanvasPointer(e);
 });
 cv.addEventListener("pointermove", (e) => {
-  if (e.pointerType === "touch" && e.pointerId === touch.canvas) {
-    e.preventDefault();
-    moveCanvasPointer(e);
+  if (e.pointerType !== "touch" ||
+      (e.pointerId !== touch.canvas && e.pointerId !== touch.pinch?.pointerId)) return;
+  e.preventDefault();
+  const pinch = touch.pinch;
+  if (e.pointerId === touch.canvas) {
+    touch.canvasPoint = { x: e.clientX, y: e.clientY };
+  } else {
+    pinch.x = e.clientX;
+    pinch.y = e.clientY;
   }
+  if (!pinch) {
+    moveCanvasPointer(e);
+    return;
+  }
+  if (minigame || !isRadar() || !radarView) return;
+  const centerX = (touch.canvasPoint.x + pinch.x) / 2;
+  const centerY = (touch.canvasPoint.y + pinch.y) / 2;
+  const distance = Math.hypot(touch.canvasPoint.x - pinch.x, touch.canvasPoint.y - pinch.y);
+  if (pinch.distance > 0 && distance > 0) {
+    const v = radarView;
+    const wx = (pinch.centerX - v.ox) / v.s;
+    const wy = (pinch.centerY - v.oy) / v.s;
+    v.s = Math.max(v.s0, Math.min(v.s0 * 8, v.s * distance / pinch.distance));
+    v.ox = centerX - wx * v.s;
+    v.oy = centerY - wy * v.s;
+    v.follow = false;
+  }
+  pinch.distance = distance;
+  pinch.centerX = centerX;
+  pinch.centerY = centerY;
 });
 function releaseTouchCanvas(e) {
-  if (e.pointerId !== touch.canvas) return;
+  if (e.pointerId !== touch.canvas && e.pointerId !== touch.pinch?.pointerId) return;
   e.preventDefault();
+  if (touch.pinch) {
+    if (e.pointerId === touch.canvas) {
+      touch.canvas = touch.pinch.pointerId;
+      touch.canvasPoint = { x: touch.pinch.x, y: touch.pinch.y };
+    }
+    touch.pinch = null;
+    if (panDrag && radarView) {
+      panDrag.x = touch.canvasPoint.x;
+      panDrag.y = touch.canvasPoint.y;
+      panDrag.startX = touch.canvasPoint.x;
+      panDrag.startY = touch.canvasPoint.y;
+      panDrag.ox = radarView.ox;
+      panDrag.oy = radarView.oy;
+      panDrag.moved = false;
+      panDrag.zoomed = true;
+    }
+    return;
+  }
   touch.canvas = null;
+  touch.canvasPoint = null;
   endCanvasPointer(e, e.type !== "pointerup");
 }
 cv.addEventListener("pointerup", releaseTouchCanvas);
@@ -942,8 +1005,6 @@ function zoomRadar(direction, clientX, clientY) {
     panDrag.oy = v.oy;
   }
 }
-bindTouchAction("touchZoomIn", () => zoomRadar(-1, cv.width / 2, cv.height / 2));
-bindTouchAction("touchZoomOut", () => zoomRadar(1, cv.width / 2, cv.height / 2));
 cv.addEventListener(
   "wheel",
   (e) => {
@@ -1194,6 +1255,8 @@ function startMinigame(message) {
   }
   mouse.down = false;
   touch.canvas = null;
+  touch.canvasPoint = null;
+  touch.pinch = null;
   panDrag = null;
   const instructions = {
     flappy: "Fly through the blue gates.",
@@ -2096,8 +2159,6 @@ function updateTouchControls() {
   $("touchHack").setAttribute("aria-pressed", String(touch.hack));
   $("touchItem").classList.toggle("hidden", !!extraction || radar || !character);
   $("touchContext").classList.toggle("hidden", !!extraction || radar || !character);
-  $("touchZoomIn").classList.toggle("hidden", !!extraction || !radar);
-  $("touchZoomOut").classList.toggle("hidden", !!extraction || !radar);
 }
 
 // Build status panels and contextual instructions from the latest snapshot.
@@ -2159,11 +2220,11 @@ function updateHud() {
   }
   if ($("game").classList.contains("touch-mode")) {
     if (myTeam === "red" && !me.alive) {
-      hint = "Tap a spawn to reboot, or wait for automatic respawn. Drag to pan.";
+      hint = "Tap a spawn or wait for auto-respawn. Drag to pan; pinch to zoom.";
     } else if (radarView && isRadar()) {
       hint = myTeam === "blue"
-        ? "Tap guards and devices to interact, or empty space to alert. Drag to pan."
-        : "Tap a nearby server or device to hack it. Drag to pan.";
+        ? "Tap guards or devices, or empty space to alert. Drag to pan; pinch to zoom."
+        : "Tap a nearby server or device to hack. Drag to pan; pinch to zoom.";
     } else {
       hint = touch.hack ? "Tap a device or server to hack it." :
         "Joystick: move | Touch and hold the game view: aim and use item";
