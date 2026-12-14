@@ -924,9 +924,8 @@ function moveTouchAim(e) {
   const scale = distance > radius ? radius / distance : 1;
   x *= scale;
   y *= scale;
-  const outside = distance >= radius * 0.25;
+  const outside = distance >= radius * 0.3;
   if (outside) {
-    touch.aimTapOnly = false;
     const aimScale = Math.min(distance / (radius * 0.75), 1) / distance;
     touch.aimX = (e.clientX - rect.left - rect.width / 2) * aimScale;
     touch.aimY = (e.clientY - rect.top - rect.height / 2) * aimScale;
@@ -949,9 +948,19 @@ $("touchAimJoystick").addEventListener("pointerdown", (e) => {
       !(myTeam === "red" ? snap.me.alive : myTeam === "blue" && snap.me.possessed && snap.me.guard)) return;
   e.preventDefault();
   touch.aimJoystick = e.pointerId;
-  touch.aimTapOnly = true;
   e.currentTarget.setPointerCapture(e.pointerId);
   moveTouchAim(e);
+  const rect = e.currentTarget.getBoundingClientRect();
+  const dist = Math.hypot(e.clientX - rect.left - rect.width / 2, e.clientY - rect.top - rect.height / 2);
+  if (dist < Math.min(rect.width, rect.height) * 0.4 * 0.3) {
+    const entity = myTeam === "red" ? snap.me : snap.me.guard;
+    if (entity && entity.cur === "pad") act("use_equipped");
+    else {
+      touch.aimTap = true;
+      sendInput(true);
+      setTimeout(() => { touch.aimTap = false; sendInput(); }, 120);
+    }
+  }
 });
 $("touchAimJoystick").addEventListener("pointermove", (e) => {
   if (e.pointerId === touch.aimJoystick) {
@@ -968,17 +977,7 @@ function releaseTouchAim(e) {
   $("touchAimStick").style.transform = "";
   $("touchAimStick").classList.remove("moving");
   $("touchAimJoystick").classList.remove("firing");
-  const tap = touch.aimTapOnly && e.type === "pointerup" && !wasFiring;
-  touch.aimTapOnly = false;
-  if (tap && snap && !minigame && !isRadar()) {
-    const entity = myTeam === "red" ? snap.me : snap.me.guard;
-    if (entity && entity.cur === "pad") act("use_equipped");
-    else {
-      touch.aimTap = true;
-      sendInput(true);
-      setTimeout(() => { touch.aimTap = false; sendInput(); }, 120);
-    }
-  } else if (wasFiring) sendInput();
+  if (wasFiring) sendInput();
 }
 $("touchAimJoystick").addEventListener("pointerup", releaseTouchAim);
 $("touchAimJoystick").addEventListener("pointercancel", releaseTouchAim);
