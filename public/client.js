@@ -911,7 +911,6 @@ function resetTouchAim() {
   touch.aimActive = false;
   touch.aimFire = false;
   $("touchAimStick").style.transform = "";
-  $("touchAimStick").classList.remove("moving");
   $("touchAimJoystick").classList.remove("firing");
 }
 
@@ -924,8 +923,7 @@ function moveTouchAim(e) {
   const scale = distance > radius ? radius / distance : 1;
   x *= scale;
   y *= scale;
-  const outside = distance >= radius * 0.3;
-  if (outside) {
+  if (distance >= radius * 0.12) {
     const aimScale = Math.min(distance / (radius * 0.75), 1) / distance;
     touch.aimX = (e.clientX - rect.left - rect.width / 2) * aimScale;
     touch.aimY = (e.clientY - rect.top - rect.height / 2) * aimScale;
@@ -933,8 +931,7 @@ function moveTouchAim(e) {
   }
   const wasFiring = touch.aimFire;
   touch.aimFire = distance >= radius;
-  $("touchAimStick").style.transform = outside ? `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))` : "";
-  $("touchAimStick").classList.toggle("moving", outside);
+  $("touchAimStick").style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
   $("touchAimJoystick").classList.toggle("firing", touch.aimFire);
   const entity = myTeam === "red" ? snap.me : snap.me.guard;
   if (touch.aimFire !== wasFiring) {
@@ -950,17 +947,6 @@ $("touchAimJoystick").addEventListener("pointerdown", (e) => {
   touch.aimJoystick = e.pointerId;
   e.currentTarget.setPointerCapture(e.pointerId);
   moveTouchAim(e);
-  const rect = e.currentTarget.getBoundingClientRect();
-  const dist = Math.hypot(e.clientX - rect.left - rect.width / 2, e.clientY - rect.top - rect.height / 2);
-  if (dist < Math.min(rect.width, rect.height) * 0.4 * 0.3) {
-    const entity = myTeam === "red" ? snap.me : snap.me.guard;
-    if (entity && entity.cur === "pad") act("use_equipped");
-    else {
-      touch.aimTap = true;
-      sendInput(true);
-      setTimeout(() => { touch.aimTap = false; sendInput(); }, 120);
-    }
-  }
 });
 $("touchAimJoystick").addEventListener("pointermove", (e) => {
   if (e.pointerId === touch.aimJoystick) {
@@ -975,7 +961,6 @@ function releaseTouchAim(e) {
   touch.aimJoystick = null;
   touch.aimFire = false;
   $("touchAimStick").style.transform = "";
-  $("touchAimStick").classList.remove("moving");
   $("touchAimJoystick").classList.remove("firing");
   if (wasFiring) sendInput();
 }
@@ -1258,7 +1243,7 @@ function sendInput(fireNow = false) {
     my,
     ax,
     ay,
-    fire: canShoot && (mouse.down || touch.aimTap || (touch.aimActive && touch.aimFire && !!self && self.cur !== "pad")),
+    fire: canShoot && (mouse.down || (touch.aimActive && touch.aimFire && !!self && self.cur !== "pad")),
     use: false,
     dispose: myTeam === "red" && spaceCorpseAction === "dispose",
     run,
