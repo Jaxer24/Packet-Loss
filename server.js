@@ -1,9 +1,4 @@
-// Packet Loss server: Express (HTTP + auth + sessions) + ws (real-time game) + the Game simulation.
-//
-//   Browser --HTTP--> /api/register /api/login /api/me /api/logout   (bcrypt + express-session)
-//   Browser --WebSocket /ws--> only accepted if the session cookie belongs to a logged-in user
-//   Game (game/game.js) runs a 30 Hz loop and pushes per-player snapshots through the sockets.
-
+//Imports
 const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 const http = require("http");
@@ -16,6 +11,7 @@ const { Lobbies } = require("./game/lobbies");
 const C = require("./game/config");
 const { createDatabase } = require("./game/database");
 
+//Port and session secret configuration
 const PORT = Number(process.env.PORT) || 3100;
 const SESSION_SECRET = process.env.SESSION_SECRET;
 if (!SESSION_SECRET || SESSION_SECRET.length < 32) {
@@ -23,6 +19,7 @@ if (!SESSION_SECRET || SESSION_SECRET.length < 32) {
   process.exit(1);
 }
 
+//Database configuration
 const DATABASE_URL = process.env.DATABASE_URL;
 if (!DATABASE_URL) {
   console.error("Set DATABASE_URL to a PostgreSQL connection string.");
@@ -30,26 +27,27 @@ if (!DATABASE_URL) {
 }
 const database = createDatabase(DATABASE_URL);
 
-const app = express();
-app.set("trust proxy", 1); // hosts like Render terminate HTTPS at a proxy
+//Express app setup
+const app = express(); // create Express app instance
+app.set("trust proxy", 1); // trust first proxy
 app.use("/api/feedback", express.json({ limit: "16kb" }));
-app.use(express.json({ limit: "2kb" }));
-const sessionMiddleware = session({
-  name: "packetloss.sid",
-  secret: SESSION_SECRET,
-  store: new PgSessionStore({ pool: database.pool }),
-  proxy: true,
-  resave: false,
-  saveUninitialized: false,
+app.use(express.json({ limit: "2kb" }));  // limit JSON body size to 2kb
+const sessionMiddleware = session({ // session configuration
+  name: "packetloss.sid", // name of the session cookie
+  secret: SESSION_SECRET,  // session secret for signing the cookie
+  store: new PgSessionStore({ pool: database.pool }), // PostgreSQL session store
+  proxy: true, // trust the reverse proxy when setting secure cookies
+  resave: false, // don't save session if unmodified
+  saveUninitialized: false, // don't create session until something stored
   cookie: {
-    httpOnly: true,
-    sameSite: "strict",
-    secure: process.env.NODE_ENV === "production",
-    maxAge: 7 * 24 * 3600 * 1000,
+    httpOnly: true, // prevent client-side JS from reading the cookie
+    sameSite: "strict", // strict same-site policy
+    secure: process.env.NODE_ENV === "production", // only send cookie over HTTPS in production
+    maxAge: 7 * 24 * 3600 * 1000, // 1 week
   },
 });
 app.use(sessionMiddleware);
-app.use(
+app.use( // serve static files with no-store cache for HTML and JS
   express.static(path.join(__dirname, "public"), {
     setHeaders(res, filePath) {
       if (filePath.endsWith(".html") || filePath.endsWith(".js")) {
@@ -59,6 +57,7 @@ app.use(
   }),
 );
 
+// Utility functions for authentication and session management
 const validUsername = (v) => typeof v === "string" && /^[a-zA-Z0-9_]{3,24}$/.test(v);
 const validPassword = (v) =>
   typeof v === "string" &&
@@ -95,6 +94,7 @@ app.post("/api/register", async (req, res, next) => {
   }
 });
 
+// ---------- Login ----------
 app.post("/api/login", async (req, res, next) => {
   const { username, password } = req.body || {};
   if (typeof username !== "string" || typeof password !== "string") {
@@ -114,6 +114,7 @@ app.post("/api/login", async (req, res, next) => {
   }
 });
 
+// ---------- Get current user ----------
 app.get("/api/me", (req, res) => {
   if (!req.session.username) {
     return res.status(401).json({ error: "Not logged in." });
@@ -153,6 +154,7 @@ app.post("/api/logout", (req, res, next) => {
   });
 });
 
+// ---------- Error handling middleware ----------
 app.use((err, req, res, next) => {
   console.error(err);
   res.status(500).json({ error: "Server error." });
@@ -168,11 +170,11 @@ server.on("upgrade", (req, socket, head) => {
     socket.write(`HTTP/1.1 ${line}\r\n\r\n`);
     socket.destroy();
   };
-  if (req.url !== "/ws") {
+  if (req.url !== "/ws") {  // only accept WebSocket upgrade requests at /ws
     return reject("404 Not Found");
   }
   const origin = req.headers.origin;
-  if (origin) {
+  if (origin) { // check the origin header for CSRF protection
     try {
       if (new URL(origin).host !== req.headers.host) {
         return reject("403 Forbidden");
@@ -182,19 +184,20 @@ server.on("upgrade", (req, socket, head) => {
     }
   }
   sessionMiddleware(req, {}, (error) => {
-    if (error) {
+    if (error) { // handle session middleware error
       return reject("500 Internal Server Error");
     }
-    if (!req.session || !req.session.username) {
+    if (!req.session || !req.session.username) { // reject if no valid session or user not logged in
       return reject("401 Unauthorized");
     }
-    wss.handleUpgrade(req, socket, head, (ws) => {
+    wss.handleUpgrade(req, socket, head, (ws) => {  // handle WebSocket upgrade
       ws.username = req.session.username;
       wss.emit("connection", ws);
     });
   });
 });
 
+// ---------- Lobbies management ----------
 const lobbies = new Lobbies((username, msg) => {
   const set = sockets.get(username);
   if (!set) {
@@ -208,6 +211,7 @@ const lobbies = new Lobbies((username, msg) => {
   }
 });
 
+// ---------- WebSocket connection handling ----------
 wss.on("connection", (ws) => {
   const name = ws.username;
   if (!sockets.has(name)) {
@@ -237,9 +241,10 @@ wss.on("connection", (ws) => {
   });
 });
 
+// ---------- Lobbies tick ----------
 setInterval(() => lobbies.tick(), 1000 / C.tickRate);
 
-// ---------- Start ----------
+// ---------- Start server ----------
 async function start() {
   await database.initialize();
   server.on("error", (e) => {

@@ -55,6 +55,50 @@ const keys = {};
 const mouse = { x: 0, y: 0, down: false };
 const disp = {}; // smoothed display positions, keyed by entity
 
+const tutorialSteps = {
+  red: [
+    ["Your mission", "You are a Red hacker. Extract all three servers before time runs out. The match keeps running while these tips are open."],
+    ["Move and fight", "Use WASD or the arrow keys to move and Shift to run. Aim with the mouse and left-click to use your item. Use 1-5 or the mouse wheel to select equipment."],
+    ["Radar and devices", "Press Tab for radar. Click a device on radar, or right-click it nearby, to hack doors, cameras, and lasers. Hacks use shared charges that recharge."],
+    ["Extract a server", "Get close to a server and click it on radar or right-click it nearby. Complete the mouse challenges while extraction progresses. Guards and Blue are alerted; interrupted progress is saved."],
+    ["Survive", "Walk over lockers for supplies. If you die, wait to respawn or click a spawn point to try an early-reboot challenge. Watch the HUD and server progress for updates."],
+  ],
+  blue: [
+    ["Your mission", "You are Blue security. Protect the servers until time runs out. Red wins by extracting all three. The match keeps running while these tips are open."],
+    ["Radar and guards", "Use the radar to watch the facility. Click a guard to possess it. Move with WASD or arrow keys, run with Shift, and aim and use equipment with the mouse. Press Tab to release the guard."],
+    ["Counter Red", "Click hacked cameras or lasers to restore them, or open doors to close them. Click an extracting server to start a counterhack challenge. Security actions use shared charges."],
+    ["Security abilities", "Use the radar buttons to trigger a blackout or place an EMP. A blackout makes it harder for Red to see; an EMP temporarily blocks nearby hacks and activates devices."],
+    ["Watch the match", "The HUD shows your security resources, time, and server progress. Use the radar to track detected hackers and respond when an extraction starts."],
+  ],
+};
+let tutorialStep = 0;
+function renderTutorial() {
+  const steps = tutorialSteps[myTeam];
+  if (!steps) {
+    $("tutorial").classList.add("hidden");
+    return;
+  }
+  $("tutorialProgress").textContent = `Tutorial ${tutorialStep + 1} / ${steps.length}`;
+  $("tutorialTitle").textContent = steps[tutorialStep][0];
+  $("tutorialText").textContent = steps[tutorialStep][1];
+  $("tutorialBack").disabled = tutorialStep === 0;
+  $("tutorialNext").textContent = tutorialStep === steps.length - 1 ? "Finish" : "Next";
+  $("tutorial").classList.remove("hidden");
+}
+$("tutorialBack").onclick = () => { tutorialStep--; renderTutorial(); $("tutorialBack").blur(); };
+$("tutorialNext").onclick = () => {
+  if (tutorialStep === tutorialSteps[myTeam].length - 1) $("tutorial").classList.add("hidden");
+  else { tutorialStep++; renderTutorial(); }
+  $("tutorialNext").blur();
+};
+$("tutorialClose").onclick = () => { $("tutorial").classList.add("hidden"); $("tutorialClose").blur(); };
+$("btnTutorial").onclick = () => {
+  tutorialStep = 0;
+  renderTutorial();
+  $("settingsPanel").classList.add("hidden");
+  $("settingsToggle").setAttribute("aria-expanded", "false");
+};
+
 // ---------- helpers ----------
 // Switch between the three top-level screens and stop music when returning to login.
 const show = (id) => {
@@ -68,6 +112,7 @@ const show = (id) => {
     $("settingsPanel").classList.add("hidden");
     $("settingsToggle").setAttribute("aria-expanded", "false");
   }
+  if (id !== "game") $("tutorial").classList.add("hidden");
 };
 let musicEnabled = false;
 let musicRequest = 0;
@@ -295,6 +340,7 @@ function onMessage(m) {
       renderLobby();
     } else {
       if (m.phase === "ended") {
+        $("tutorial").classList.add("hidden");
         closeMinigame();
         respawnStarting = false;
         respawnSpawn = null;
@@ -323,6 +369,13 @@ function onMessage(m) {
     renderTeamControls();
     resetMatchControls();
     show("game");
+    $("btnTutorial").classList.toggle("hidden", !tutorialSteps[myTeam]);
+    if ($("tutorialEnabled").checked && tutorialSteps[myTeam]) {
+      tutorialStep = 0;
+      renderTutorial();
+    } else {
+      $("tutorial").classList.add("hidden");
+    }
   } else if (m.t === "role_changed") {
     myTeam = m.team;
     returnTeam = m.returnTeam;
@@ -330,6 +383,8 @@ function onMessage(m) {
     renderTeamControls();
     renderSpectatorButton();
     resetMatchControls();
+    $("tutorial").classList.add("hidden");
+    $("btnTutorial").classList.toggle("hidden", !tutorialSteps[myTeam]);
   } else if (m.t === "snap") {
     const wasRadar = isRadar();
     const wasAlive = snap && myTeam === "red" ? snap.me.alive : null;
@@ -461,7 +516,7 @@ fetch("/api/me").then(async (r) => {
 // ---------- input ----------
 // Keyboard and mouse events update local controls; the interval below sends them to the server.
 addEventListener("keydown", (e) => {
-  if (e.target && $("musicControls").contains(e.target)) return;
+  if (e.target && ($("musicControls").contains(e.target) || $("tutorial").contains(e.target))) return;
   if (minigame) {
     if (e.code === "Escape") {
       finishMinigame(false, "You gave up the challenge.");

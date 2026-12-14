@@ -1,6 +1,6 @@
-// Packet Loss - authoritative game simulation.
-// The server owns ALL game state. Clients only send inputs ("I'm holding W", "I clicked here")
-// and receive snapshots filtered by what their role is allowed to know.
+// Packet Loss - authoritative game logic.
+// The server owns ALL game state. Clients only send inputs.
+// and receive snapshots filtered by what each player's role is allowed to know.
 // Times such as `this.t` and `nextShot` are in seconds, not milliseconds.
 // `dt` is the fixed duration of one simulation tick, also in seconds.
 
