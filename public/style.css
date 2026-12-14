@@ -1,4 +1,7 @@
 * { box-sizing: border-box; }
+.controls-touch { display: none; }
+body.touch-mode .controls-art { display: none; }
+body.touch-mode .controls-touch { display: block; }
 body { margin: 0; background: #080b10; color: #d7e0ea; font-family: Consolas, "Courier New", monospace; overflow: hidden; scrollbar-width: thin; scrollbar-color: #2fd17a #0e151e; }
 * { scrollbar-width: thin; scrollbar-color: #2fd17a #0e151e; }
 ::-webkit-scrollbar { width: 12px; height: 12px; }
@@ -181,7 +184,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 #game.touch-mode #matchStatus .hud-heading { font-size: 9px; margin-bottom: 2px; }
 #game.touch-mode .hud-clock { font-size: 15px; }
 #game.touch-mode .respawn-clock { margin-top: 3px; font-size: 10px; }
-#game.touch-mode #serverStatus { top: 48px; right: 6px; bottom: auto; max-width: none; }
+#game.touch-mode #serverStatus { top: auto; right: calc(min(250px, 42vw) + 14px); bottom: 8px; max-width: none; }
 #game.touch-mode .server-meters { gap: 4px; }
 #game.touch-mode .server-meter { width: 18px; height: 38px; }
 #game.touch-mode .server-meter-label { bottom: 2px; font-size: 9px; }
@@ -189,9 +192,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 #game.touch-mode #log div { padding: 4px 6px; line-height: 1.2; }
 #game.touch-mode #log div::before { display: none; }
 #game.touch-mode #log div:nth-last-child(n + 3) { display: none; }
-#game.touch-mode #hint { left: calc((100vw + 122px - min(250px, 42vw)) / 2); bottom: 8px; max-width: min(260px, calc(100vw - min(250px, 42vw) - 140px)); padding: 4px 6px; font-size: 11px; line-height: 1.2; }
+#game.touch-mode #hint { left: auto; right: calc(min(250px, 42vw) + 82px); bottom: 8px; transform: none; width: max-content; max-width: min(260px, calc(100vw - min(250px, 42vw) - 212px)); padding: 4px 6px; font-size: 11px; line-height: 1.2; }
 #game.touch-mode #blueRadarControls { bottom: 110px; }
-#game.touch-mode #blueRadarControls:not(.hidden) ~ #hint { left: 50%; max-width: min(260px, calc(100vw - 270px)); }
 #game.touch-mode.extraction-active #touchRightControls { left: 200px; right: auto; width: 110px; align-items: flex-start; }
 #game.touch-mode.extraction-active #touchActions { justify-content: flex-start; }
 #game.touch-mode.extraction-active #serverStatus { left: 130px; right: auto; top: auto; bottom: 8px; }
@@ -208,9 +210,16 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
   #game.touch-mode.extraction-active .extraction-overlay { padding-top: 102px; }
   #game.touch-mode.extraction-active .minigame-card { max-height: calc(100vh - 108px); }
 }
+@media (max-width: 520px) {
+  #game.touch-mode #hint { left: 6px; right: auto; bottom: 130px; max-width: min(200px, calc(100vw - 228px)); }
+}
 @media (max-width: 430px) {
   #game.touch-mode #equipmentQuick img { width: 28px; height: 22px; }
   #game.touch-mode .equipment-caption { font-size: 8px; }
+}
+@media (max-width: 350px) {
+  #game.touch-mode .server-meters { gap: 2px; }
+  #game.touch-mode .server-meter { width: 14px; }
 }
 /* Keep the centered minigame card still when an objective game's timer disappears. */
 #cmTimer.timer-invisible { visibility: hidden; }

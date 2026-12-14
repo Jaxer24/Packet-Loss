@@ -9,10 +9,11 @@ const GHOST_SAFE_SECONDS = 2;
 const FINISH_MINIGAMES = new Set(["maze", "pacman", "routing"]);
 
 class MouseMinigame {
-  constructor(canvas, type, seconds, finish, onStart = () => {}, entrySeconds = null, difficulty = 0) {
+  constructor(canvas, type, seconds, finish, onStart = () => {}, entrySeconds = null, difficulty = 0, touchMode = false) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.type = type;
+    this.touchMode = touchMode;
     this.seconds = seconds;
     this.entrySeconds = entrySeconds;
     this.difficulty = Math.max(0, Math.min(1, difficulty));
@@ -220,7 +221,7 @@ class MouseMinigame {
 
   timeoutReason() {
     return this.playStarted === null
-      ? "Time ran out before you clicked to start."
+      ? `Time ran out before you ${this.touchMode ? "tapped" : "clicked"} to start.`
       : "Time ran out before the challenge was completed.";
   }
 
@@ -251,7 +252,8 @@ class MouseMinigame {
       ctx.fillStyle = "#fff";
       ctx.font = "bold 16px Consolas, monospace";
       ctx.textAlign = "center";
-      ctx.fillText("CLICK ANYWHERE TO START", this.canvas.width / 2, this.canvas.height / 2);
+      ctx.fillText(this.touchMode ? "TAP ANYWHERE TO START" : "CLICK ANYWHERE TO START",
+        this.canvas.width / 2, this.canvas.height / 2);
       return;
     }
     if (this.type === "maze") {

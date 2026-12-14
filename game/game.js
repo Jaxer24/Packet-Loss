@@ -128,10 +128,12 @@ class Game {
     }
   }
 
-  toTeam(team, text) {
+  toTeam(team, text, touchText) {
+    const message = { t: "event", text };
+    if (touchText) message.touchText = touchText;
     for (const p of this.players.values()) {
       if (p.team === team) {
-        this.send(p.name, { t: "event", text });
+        this.send(p.name, message);
       }
     }
   }
@@ -140,8 +142,10 @@ class Game {
       this.send(p.name, { t: "event", text });
     }
   }
-  toPlayer(p, text) {
-    this.send(p.name, { t: "event", text });
+  toPlayer(p, text, touchText) {
+    const message = { t: "event", text };
+    if (touchText) message.touchText = touchText;
+    this.send(p.name, message);
   }
 
   // =============== MATCH SETUP ===============
@@ -620,7 +624,8 @@ class Game {
         return;
       }
     }
-    this.toPlayer(player, "No other usable equipment. Right-click for your knife.");
+    this.toPlayer(player, "No other usable equipment. Right-click for your knife.",
+      "No other usable equipment. Use Next item to select your knife.");
   }
 
   selectWeapon(entity, player, weapon) {
@@ -679,7 +684,8 @@ class Game {
     } else {
       this.startServerChallenge(p);
     }
-    this.toTeam("blue", "Extraction started on " + id + "! Click it on the radar to counterhack.");
+    this.toTeam("blue", "Extraction started on " + id + "! Click it on the radar to counterhack.",
+      "Extraction started on " + id + "! Tap it on the radar to counterhack.");
   }
 
   // Each challenge has its own ID, separate from the ID of the overall extraction.
@@ -824,7 +830,8 @@ class Game {
       this.toPlayer(player, "Teleported.");
     } else if (entity.hasPad) {
       entity.pad = { x: entity.x, y: entity.y };
-      this.toPlayer(player, "Pad placed. Click again with the pad equipped to teleport back.");
+      this.toPlayer(player, "Pad placed. Click again with the pad equipped to teleport back.",
+        "Pad placed. Release and push the right joystick fully again to teleport back.");
     }
   }
 
@@ -850,16 +857,19 @@ class Game {
     locker.readyAt = this.t + C.lockerRestockSeconds;
     if (prize === "smg") {
       p.guns.smg = C.smgAmmo;
-      this.toPlayer(player, "Locker: SMG (press 2 or cycle with the mouse wheel)");
+      this.toPlayer(player, "Locker: SMG (press 2 or cycle with the mouse wheel)",
+        "Locker: SMG. Use Next item to select it.");
     } else if (prize === "grenade") {
       p.grenades = Math.min(C.maxGrenades, p.grenades + 2);
-      this.toPlayer(player, "Locker: grenades (press 3 or cycle with the mouse wheel)");
+      this.toPlayer(player, "Locker: grenades (press 3 or cycle with the mouse wheel)",
+        "Locker: grenades. Use Next item to select them.");
     } else if (prize === "armor") {
       p.armor = Math.min(C.redMaxArmor, p.armor + 5);
       this.toPlayer(player, "Locker: armor +5");
     } else if (prize === "pad") {
       p.hasPad = true;
-      this.toPlayer(player, "Locker: teleport pad (press 4 and click to place or teleport)");
+      this.toPlayer(player, "Locker: teleport pad (press 4 and click to place or teleport)",
+        "Locker: teleport pad. Use Next item to select it and the right joystick to use it.");
     } else {
       for (const k of Object.keys(p.guns)) {
         p.guns[k] = GUNS[k].capacity;
@@ -1441,7 +1451,7 @@ class Game {
       } else if (p.team === "blue" && p.input) {
         this.tickBlue(p, t);
       } else if (p.team === "spectator" && p.connected && p.input) {
-        const length = Math.hypot(p.input.mx, p.input.my) || 1;
+        const length = Math.max(1, Math.hypot(p.input.mx, p.input.my));
         const speed = C.redSpeed * (p.input.run ? C.runSpeedMultiplier : 1);
         p.x = Math.max(0, Math.min(M.WORLD.w, p.x + p.input.mx / length * speed * dt));
         p.y = Math.max(0, Math.min(M.WORLD.h, p.y + p.input.my / length * speed * dt));
@@ -1486,8 +1496,9 @@ class Game {
   steer(e, input, speed, dt, blockDoors = true) {
     const len = Math.hypot(input.mx, input.my);
     const multiplier = input.run && len > 0 ? C.runSpeedMultiplier : 1;
-    const tx = len > 0 ? (input.mx / len) * speed * multiplier : 0;
-    const ty = len > 0 ? (input.my / len) * speed * multiplier : 0;
+    const scale = speed * multiplier / Math.max(1, len);
+    const tx = input.mx * scale;
+    const ty = input.my * scale;
     if (len === 0) {
       e.vx = 0;
       e.vy = 0;
