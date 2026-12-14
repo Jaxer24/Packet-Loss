@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Packet Loss</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="style.css?v=touch-6">
+  <link rel="stylesheet" href="style.css?v=touch-8">
 </head>
 <body>
   <audio id="backgroundMusic" src="EXITUS%20-%20Dark%20Techno%20Industrial%20-%20Copyright%20Free%20Music.mp3" loop preload="none"></audio>
@@ -126,12 +126,15 @@
     </div>
     <div id="touchControls" aria-label="Touch controls">
       <div id="touchJoystick" role="application" aria-label="Movement joystick"><span id="touchStick"></span></div>
-      <div id="touchActions">
-        <button id="touchRadar" type="button">Radar</button>
-        <button id="touchHack" type="button" aria-pressed="false">Hack</button>
-        <button id="touchItem" type="button">Next item</button>
-        <button id="touchContext" type="button">Action</button>
-        <button id="touchRun" type="button" aria-pressed="false">Run</button>
+      <div id="touchRightControls">
+        <div id="touchAimJoystick" role="application" aria-label="Aim joystick; push fully to use item"><span id="touchAimStick"></span></div>
+        <div id="touchActions">
+          <button id="touchRadar" type="button">Radar</button>
+          <button id="touchHack" type="button" aria-pressed="false">Hack</button>
+          <button id="touchItem" type="button">Next item</button>
+          <button id="touchContext" type="button">Action</button>
+          <button id="touchRun" type="button" aria-pressed="false">Run</button>
+        </div>
       </div>
     </div>
     <div id="counter" class="overlay hidden">
@@ -155,10 +158,10 @@
     </div>
   </section>
 
-  <script src="minigames.js?v=touch-2"></script>
+  <script src="minigames.js?v=touch-4"></script>
   <script src="wall-destruction.js?v=1"></script>
   <script src="camera-visibility.js?v=1"></script>
   <script src="drawing.js?v=1"></script>
-  <script src="client.js?v=touch-6"></script>
+  <script src="client.js?v=touch-8"></script>
 </body>
 </html>
