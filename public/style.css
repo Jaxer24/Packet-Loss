@@ -178,11 +178,11 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 #touchItem { grid-column: 2; grid-row: 1; justify-self: center; }
 #touchPad { grid-column: 1; grid-row: 1; }
 #game.movement-right #touchPad { grid-column: 2; }
-#touchContext { grid-column: 1; grid-row: 2; align-self: end; }
+#touchContext { position: fixed; left: 130px; bottom: 12px; }
 #touchAimJoystick { grid-column: 2; grid-row: 2; }
 #game.movement-right #touchWeaponControls { left: 12px; right: auto; }
 #game.movement-right #touchItem, #game.movement-right #touchAimJoystick { grid-column: 1; }
-#game.movement-right #touchContext { grid-column: 2; }
+#game.movement-right #touchContext { left: auto; right: 130px; }
 #game.movement-right #touchMovementControls { left: auto; right: 12px; align-items: flex-end; }
 #touchRadar, #touchActions button { min-height: 42px; padding: 7px 9px; background: #253f59e8; border: 1px solid #718196; touch-action: none; pointer-events: auto; }
 #touchActions button[aria-pressed="true"] { background: #1f8f5f; border-color: #9fffd0; }
@@ -210,9 +210,9 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 #game.touch-mode #log div { padding: 4px 6px; line-height: 1.2; }
 #game.touch-mode #log div::before { display: none; }
 #game.touch-mode #log div:nth-last-child(n + 3) { display: none; }
-#game.touch-mode #hint { left: 130px; right: auto; bottom: 12px; transform: none; width: max-content; max-width: min(260px, calc(100vw - 400px)); padding: 4px 6px; font-size: 11px; line-height: 1.2; }
+#game.touch-mode #hint { left: 196px; right: auto; bottom: 12px; transform: none; width: max-content; max-width: min(260px, calc(100vw - 466px)); padding: 4px 6px; font-size: 11px; line-height: 1.2; }
 #game.touch-mode #blueRadarControls { bottom: 110px; }
-#game.touch-mode.movement-right #hint { left: auto; right: 130px; }
+#game.touch-mode.movement-right #hint { left: auto; right: 196px; }
 #game.touch-mode.extraction-active #hint { display: none; }
 #game.touch-mode.extraction-active .extraction-overlay { justify-content: flex-end; padding: 45px 6px 6px; }
 #game.touch-mode.movement-right.extraction-active .extraction-overlay { justify-content: flex-start; }
