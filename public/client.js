@@ -53,7 +53,7 @@ let disposalLine = null;
 let lastAim = 0; // last shooter-view aim angle (kept while a radar is open)
 const keys = {};
 const mouse = { x: 0, y: 0, down: false };
-const touch = { moveX: 0, moveY: 0, joystick: null, canvas: null, canvasPoint: null, pinch: null, run: false, hack: false };
+const touch = { moveX: 0, moveY: 0, joystick: null, canvas: null, canvasPoint: null, pinch: null, context: null, run: false, hack: false };
 const disp = {}; // smoothed display positions, keyed by entity
 if (matchMedia("(pointer: coarse)").matches) $("game").classList.add("touch-mode");
 
@@ -602,13 +602,17 @@ fetch("/api/me").then(async (r) => {
 
 // ---------- input ----------
 // Keyboard and mouse events update local controls; the interval below sends them to the server.
-function beginContextAction() {
+function nearbyGuardCorpse() {
+  return nearest((snap.corpses || []).filter((item) => item.k === "guard" && !item.inv), snap.me.x, snap.me.y, 60);
+}
+
+function beginContextAction(disposeTagged = false) {
   if (!snap || minigame) return;
   spaceCorpseAction = null;
   if (myTeam === "red" && snap.me.alive) {
     disposalLine = DISPOSAL_MESSAGES[Math.floor(Math.random() * DISPOSAL_MESSAGES.length)];
-    const corpse = nearest((snap.corpses || []).filter((item) => item.k === "guard" && !item.inv), snap.me.x, snap.me.y, 60);
-    spaceCorpseAction = corpse ? (corpse.tag ? "steal" : "dispose") : null;
+    const corpse = nearbyGuardCorpse();
+    spaceCorpseAction = corpse ? (corpse.tag && !disposeTagged ? "steal" : "dispose") : null;
     if (spaceCorpseAction === "steal") act("steal");
   }
   const canControlCharacter = myTeam === "red" ? snap.me.alive : myTeam === "blue" && snap.me.possessed;
@@ -617,6 +621,7 @@ function beginContextAction() {
 
 function toggleRadar() {
   if (!snap || minigame) return;
+  cancelTouchContext();
   touch.hack = false;
   mouse.down = false;
   if (myTeam === "red" || myTeam === "spectator") {
@@ -788,6 +793,7 @@ function beginCanvasPointer(e) {
 cv.addEventListener("mousedown", beginCanvasPointer);
 
 function resetTouchControls() {
+  cancelTouchContext();
   touch.moveX = 0;
   touch.moveY = 0;
   touch.joystick = null;
@@ -968,12 +974,39 @@ bindTouchAction("touchItem", () => {
   equipmentWheelUntil = performance.now() + 700;
   act("weapon_select", { weapon: equipmentWheelSelection });
 });
+function cancelTouchContext() {
+  if (!touch.context) return;
+  clearTimeout(touch.context.timer);
+  touch.context = null;
+  spaceCorpseAction = null;
+}
+
 $("touchContext").addEventListener("pointerdown", (e) => {
+  if (touch.context || !snap || minigame || e.button !== 0) return;
   e.preventDefault();
   e.currentTarget.setPointerCapture(e.pointerId);
-  beginContextAction();
+  touch.context = { pointerId: e.pointerId, timer: null, pendingSteal: false };
+  const corpse = myTeam === "red" && snap.me.alive && !isRadar() ? nearbyGuardCorpse() : null;
+  if (corpse && corpse.tag) {
+    const context = touch.context;
+    context.pendingSteal = true;
+    context.timer = setTimeout(() => {
+      if (touch.context !== context) return;
+      context.pendingSteal = false;
+      if (snap && !minigame && myTeam === "red" && snap.me.alive && !isRadar() && nearbyGuardCorpse()) {
+        beginContextAction(true);
+      }
+    }, 350);
+  } else {
+    beginContextAction();
+  }
 });
-function releaseTouchContext() { spaceCorpseAction = null; }
+function releaseTouchContext(e) {
+  if (!touch.context || e.pointerId !== touch.context.pointerId) return;
+  const steal = e.type === "pointerup" && touch.context.pendingSteal;
+  cancelTouchContext();
+  if (steal && snap && !minigame && myTeam === "red" && snap.me.alive && !isRadar()) act("steal");
+}
 $("touchContext").addEventListener("pointerup", releaseTouchContext);
 $("touchContext").addEventListener("pointercancel", releaseTouchContext);
 $("touchContext").addEventListener("lostpointercapture", releaseTouchContext);
@@ -1254,6 +1287,7 @@ function startMinigame(message) {
     for (const key in keys) keys[key] = false;
   }
   mouse.down = false;
+  cancelTouchContext();
   touch.canvas = null;
   touch.canvasPoint = null;
   touch.pinch = null;
@@ -2225,7 +2259,7 @@ function updateHud() {
       hint = myTeam === "blue"
         ? "Tap guards or devices, or empty space to alert. Drag to pan; pinch to zoom."
         : "Tap a nearby server or device to hack. Drag to pan; pinch to zoom.";
-    } else {
+    } else if (myTeam !== "red" || me.disposing == null) {
       hint = touch.hack ? "Tap a device or server to hack it." :
         "Joystick: move | Touch and hold the game view: aim and use item";
     }
