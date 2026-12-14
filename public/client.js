@@ -113,7 +113,7 @@ const tutorialSteps = {
 const touchTutorialText = {
   red: {
     "Move and fight": "Move the movement joystick a little to walk slowly, farther to walk faster, and fully outward to run. Touch the game view to aim, or use the aim joystick and push it fully to use your item. Tap the weapon card to switch equipment.",
-    "Guns and noise": "Tap the weapon card to select the silenced pistol or SMG, then push the aim joystick fully to fire. The SMG alerts nearby guards and marks your location for Blue; the pistol does not. Tap Action to reload.",
+    "Guns and noise": "Tap the weapon card to select the silenced pistol or SMG (hold it to reload), then push the aim joystick fully to fire. The SMG alerts nearby guards and marks your location for Blue; the pistol does not.",
     "Knife": "Tap the weapon card to select the knife, then push the aim joystick fully to swing at close range. It makes no gunshot noise, but guards can still see you.",
     "Grenades": "Tap the weapon card to select a grenade, then push the aim joystick fully to throw it. The blast damages nearby players and guards, makes noise, and destroys nearby wall sections for the rest of the match. Doors are not destroyed.",
     "Teleport and armor": "Tap the weapon card to select the teleport pad. Push the aim joystick fully to place it, then release and push again to return. Armor absorbs damage. In this tutorial you start with all equipment, and get it back when you respawn.",
@@ -658,9 +658,7 @@ function beginContextAction(disposeTagged = false, hackFallback = false) {
   const canControlCharacter = myTeam === "red" ? snap.me.alive : myTeam === "blue" && snap.me.possessed;
   if (canControlCharacter && !isRadar() && !spaceCorpseAction) {
     const entity = myTeam === "red" ? snap.me : snap.me.guard;
-    const capacity = entity && cfg && (entity.cur === "pistol" ? cfg.pistolAmmo
-      : entity.cur === "smg" ? cfg.smgAmmo : null);
-    if (!hackFallback || (capacity != null && !entity.reloading && entity.guns[entity.cur] < capacity)) {
+    if (!hackFallback) {
       act("reload");
     } else {
       const point = toWorld(mouse.x, mouse.y);
@@ -1094,7 +1092,7 @@ function bindTouchAction(id, action) {
   });
 }
 bindTouchAction("touchRadar", toggleRadar);
-bindTouchAction("touchItem", () => {
+function cycleTouchItem() {
   if (!snap || minigame || isRadar()) return;
   const entity = myTeam === "red" ? snap.me : myTeam === "blue" ? snap.me.guard : null;
   const items = heldEquipment(entity);
@@ -1103,7 +1101,39 @@ bindTouchAction("touchItem", () => {
   equipmentWheelSelection = items[(current + 1) % items.length];
   equipmentWheelUntil = performance.now() + 700;
   act("weapon_select", { weapon: equipmentWheelSelection });
-});
+}
+// Tapping the weapon card cycles equipment; holding it reloads.
+(function bindWeaponCard() {
+  const button = $("touchItem");
+  let hold = null;
+  let suppressClickUntil = 0;
+  button.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch" || button.disabled || hold) return;
+    e.preventDefault();
+    suppressClickUntil = performance.now() + 800;
+    hold = { pointerId: e.pointerId, timer: null };
+    const current = hold;
+    current.timer = setTimeout(() => {
+      if (hold !== current) return;
+      current.timer = null;
+      if (snap && !minigame && !isRadar() &&
+          (myTeam === "red" ? snap.me.alive : myTeam === "blue" && snap.me.possessed)) act("reload");
+    }, 450);
+  });
+  const release = (e) => {
+    if (!hold || e.pointerId !== hold.pointerId) return;
+    const tap = hold.timer !== null && e.type === "pointerup";
+    clearTimeout(hold.timer);
+    hold = null;
+    if (tap) cycleTouchItem();
+  };
+  button.addEventListener("pointerup", release);
+  button.addEventListener("pointercancel", release);
+  button.addEventListener("click", (e) => {
+    if (e.detail !== 0 && performance.now() < suppressClickUntil) return;
+    cycleTouchItem();
+  });
+})();
 function cancelTouchContext() {
   if (!touch.context) return;
   clearTimeout(touch.context.timer);
