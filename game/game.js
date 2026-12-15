@@ -23,6 +23,7 @@ const KNIFE_HALF_ANGLE = 0.9;
 const KNIFE_COOLDOWN_SECONDS = 0.5;
 const KNIFE_EFFECT_SECONDS = 0.25;
 const MINIGAMES = ["flappy", "maze", "meteors", "pacman", "routing", "orbit", "scanner"];
+const EASY_MINIGAMES = ["flappy", "meteors", "routing", "scanner"];
 const FINISH_MINIGAMES = new Set(["maze", "pacman", "routing"]);
 // Tunable rules per lobby difficulty. Normal and hard share these values; hard also enables
 // recoil, extractor tracking and scaling minigames elsewhere.
@@ -45,7 +46,10 @@ const DIFFICULTY_RULES = {
   hard: { ...NORMAL_RULES, guardDamage: 1 },
 };
 const EQUIPMENT_ACTIONS = new Set(["reload", "knife", "weapon_cycle", "weapon_select", "use_equipped", "use_pad"]);
-const randomMinigame = () => MINIGAMES[Math.floor(Math.random() * MINIGAMES.length)];
+const randomMinigame = (difficulty) => {
+  const games = difficulty === "easy" ? EASY_MINIGAMES : MINIGAMES;
+  return games[Math.floor(Math.random() * games.length)];
+};
 const GUNS = {
   pistol: { capacity: C.pistolAmmo, cd: 0.35, spread: 0, dmg: C.pistolDamage },
   smg: { capacity: C.smgAmmo, cd: 0.09, spread: 0, dmg: C.smgDamage },
@@ -177,6 +181,7 @@ class Game {
     this.result = null;
     this.wallState = null;
     this.wallBlasts = [];
+    this.craters = [];
     this.startedAt = t;
     this.endAt = t + C.matchSeconds;
     const list = [...this.players.values()].filter(
@@ -536,7 +541,10 @@ class Game {
           return;
         }
         const seconds = Math.min(C.counterhackSeconds, remaining);
-        p.respawnGame = { id: rid(), startedAt: t, readyAt: null, seconds, game: randomMinigame() };
+        p.respawnGame = {
+          id: rid(), startedAt: t, readyAt: null, seconds,
+          game: randomMinigame(this.difficulty),
+        };
         this.send(p.name, {
           t: "minigame",
           purpose: "respawn",
@@ -741,7 +749,7 @@ class Game {
     p.extraction.challengeId = rid() + "-" + p.extraction.challengeSequence;
     p.extraction.startedAt = this.t;
     p.extraction.readyAt = null;
-    p.extraction.game = randomMinigame();
+    p.extraction.game = randomMinigame(this.difficulty);
     this.send(p.name, {
       t: "minigame",
       purpose: "extraction",
@@ -798,7 +806,10 @@ class Game {
       return this.stopServerExtraction(p, "Extraction stopped. Return to the server to try again.");
     }
     if (FINISH_MINIGAMES.has(attempt.game) && attempt.readyAt !== null) {
-      if (!p.alive || !this.insideServerRoom(p)) {
+      if (!p.alive) {
+        return this.stopServerExtraction(p, "Extraction cancelled: move back inside the server room.");
+      }
+      if (this.difficulty !== "easy" && !this.insideServerRoom(p)) {
         return this.stopServerExtraction(p, "Extraction cancelled: move back inside the server room.");
       }
       this.startServerChallenge(p);
@@ -1036,7 +1047,10 @@ class Game {
       s.counterUsed = true; // one attempt per extraction session
       s.counterBy = p.name;
       s.counterCooldownUntil = t + C.serverCounterCooldownSeconds;
-      p.counter = { server: s.id, sessionId: s.extractionId, startedAt: t, readyAt: null, id: rid(), game: randomMinigame() };
+      p.counter = {
+        server: s.id, sessionId: s.extractionId, startedAt: t, readyAt: null,
+        id: rid(), game: randomMinigame(this.difficulty),
+      };
       this.send(p.name, {
         t: "minigame",
         purpose: "counterhack",
@@ -1440,6 +1454,8 @@ class Game {
 
   explode(gr) {
     this.makeNoise(gr.x, gr.y);
+    const blast = { x: gr.x, y: gr.y, radius: C.grenadeRadius };
+    this.craters.push(blast);
     const targets = [...this.livingReds(), ...this.guards.filter((g) => g.alive)];
     for (const tg of targets) {
       if (
@@ -1449,7 +1465,6 @@ class Game {
         this.damage(tg, C.grenadeDamage, { x: gr.x, y: gr.y });
       }
     }
-    const blast = { x: gr.x, y: gr.y, radius: C.grenadeRadius };
     const touchesWall = this.wallSolidsNear(gr.x, gr.y, blast.radius).some((wall) => {
       const x = Math.max(wall.x, Math.min(gr.x, wall.x + wall.w));
       const y = Math.max(wall.y, Math.min(gr.y, wall.y + wall.h));
@@ -1695,7 +1710,7 @@ class Game {
         this.stopServerExtraction(player, "EMP interrupted extraction. Progress was saved.");
         continue;
       }
-      if (!this.insideServerRoom(player)) {
+      if (this.difficulty !== "easy" && !this.insideServerRoom(player)) {
         this.stopServerExtraction(player, "Extraction cancelled: move back inside the server room.");
         continue;
       }
@@ -2199,6 +2214,7 @@ class Game {
     const snap = {
       t: "snap",
       wallBlasts: this.wallBlasts,
+      craters: this.craters,
       pads: [...this.redPlayers(), ...this.guards]
         .filter((entity) => entity.pad)
         .map((entity) => ({ x: r(entity.pad.x), y: r(entity.pad.y) })),

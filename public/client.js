@@ -395,8 +395,8 @@ $("joinRed").onclick = () => send({ t: "team", team: "red" });
 $("joinBlue").onclick = () => send({ t: "team", team: "blue" });
 $("btnStart").onclick = () => send({ t: "start" });
 $("btnHardMode").onclick = () => {
-  const order = ["easy", "normal", "hard"];
-  const next = order[(order.indexOf(lobby.difficulty || "normal") + 1) % order.length];
+  const order = ["Training Wheels", "Regular Game", "Hard Mode"];
+  const next = order[(order.indexOf(lobby.difficulty || "Regular Game") + 1) % order.length];
   send({ t: "difficulty", level: next });
 };
 $("btnBack").onclick = () => send({ t: "lobby" });
@@ -1787,6 +1787,8 @@ function drawTeleportPads() {
 
 const mapImg = new Image();
 mapImg.src = "/facility.png";
+const craterImg = new Image();
+craterImg.src = "/crater.png";
 const lockerImg = new Image();
 lockerImg.src = "/Locker.png";
 
@@ -1837,6 +1839,19 @@ function drawWorld(radar) {
     }
     ctx.fillStyle = "#18222c";
     removedWallAreas.forEach((rect) => ctx.fillRect(rect.x, rect.y, rect.w, rect.h));
+    if (craterImg.complete && craterImg.naturalWidth) {
+      (snap.craters || []).forEach((blast) => {
+        const width = blast.radius * 2;
+        const height = width * craterImg.naturalHeight / craterImg.naturalWidth;
+        ctx.drawImage(
+          craterImg,
+          blast.x - width / 2,
+          blast.y - height / 2,
+          width,
+          height,
+        );
+      });
+    }
     ctx.fillStyle = "rgba(2,22,14,.62)";
     ctx.fillRect(0, 0, W, H);
   } else {
