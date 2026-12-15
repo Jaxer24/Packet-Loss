@@ -2141,7 +2141,7 @@ function heldEquipment(entity) {
   const items = [];
   if ((entity.guns.pistol || 0) > 0) items.push("pistol");
   if ((entity.guns.smg || 0) > 0) items.push("smg");
-  if (entity.grenades > 0) items.push("grenade");
+  if (entity.infiniteGrenades || entity.grenades > 0) items.push("grenade");
   if (entity.hasPad || entity.padSet) items.push("pad");
   items.push("knife");
   return items;
@@ -2543,7 +2543,7 @@ function updateEquipmentQuick() {
   const key = { pistol: 1, smg: 2, grenade: 3, pad: 4, knife: 5 }[item] || "";
   const value = item === "pistol" || item === "smg"
     ? `${entity.guns[item] || 0}`
-    : item === "grenade" ? `${entity.grenades || 0}`
+    : item === "grenade" ? (entity.infiniteGrenades ? "∞" : `${entity.grenades || 0}`)
       : item === "pad" ? (entity.padSet ? "SET" : "READY") : "∞";
   const status = isTouchMode() ? "" : ` · ${key}`;
   const html = image ? `<img src="${image.src}" alt="${escapeHud(item)}">` : "";

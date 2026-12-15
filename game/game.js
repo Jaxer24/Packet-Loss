@@ -664,9 +664,14 @@ class Game {
     if (weapon === "knife") return true;
     if (weapon === "remote") return false;
     if (weapon === "pistol" || weapon === "smg") return (entity.guns[weapon] || 0) > 0;
-    if (weapon === "grenade") return entity.grenades > 0;
+    if (weapon === "grenade") return this.hasInfiniteGrenades(entity) || entity.grenades > 0;
     if (weapon === "pad") return !!(entity.hasPad || entity.pad);
     return false;
+  }
+
+  hasInfiniteGrenades(entity) {
+    return this.difficulty === "easy" &&
+      (entity.kind === "red" || !!entity.possessedBy);
   }
 
   cycleWeapon(entity, player, direction = 1) {
@@ -903,7 +908,7 @@ class Game {
     if (!Object.hasOwn(p.guns, "smg")) {
       options.push("smg");
     }
-    if (p.grenades < C.maxGrenades) {
+    if (!this.hasInfiniteGrenades(p) && p.grenades < C.maxGrenades) {
       options.push("grenade");
     }
     if (p.armor < C.redMaxArmor) {
@@ -1294,10 +1299,11 @@ class Game {
         this.breakDisguiseIfSeen(e);
       }
     } else if (e.cur === "grenade") {
-      if (e.grenades <= 0 || t < e.nextShot) {
+      const infiniteGrenades = this.hasInfiniteGrenades(e);
+      if ((!infiniteGrenades && e.grenades <= 0) || t < e.nextShot) {
         return;
       }
-      e.grenades--;
+      if (!infiniteGrenades) e.grenades--;
       e.nextShot = t + 0.8;
       const d = Math.min(420, dist(e.x, e.y, e.input.ax, e.input.ay));
       this.grenades.push({
@@ -1309,7 +1315,7 @@ class Game {
         fuse: 1.4,
         owner: e.name,
       });
-      if (e.grenades === 0) {
+      if (!infiniteGrenades && e.grenades === 0) {
         e.cur = "pistol";
       }
       if (isRed) {
@@ -2295,6 +2301,7 @@ class Game {
         a: +p.aim.toFixed(2),
         guns: { ...p.guns },
         grenades: p.grenades,
+        infiniteGrenades: this.hasInfiniteGrenades(p) ? 1 : 0,
         hasPad: p.hasPad,
         padSet: !!p.pad,
         disguised: !!p.disguise,
@@ -2473,6 +2480,7 @@ class Game {
           cur: g.cur,
           guns: { ...g.guns },
           grenades: g.grenades,
+          infiniteGrenades: this.hasInfiniteGrenades(g) ? 1 : 0,
           hasPad: g.hasPad,
           padSet: !!g.pad,
           reloading: g.reloading,
