@@ -185,6 +185,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 #game.touch-mode #touchShoot.hidden { display: none; }
 #touchShoot.firing { background: #ff5c75; }
 #game.movement-right #touchShoot { right: auto; left: 126px; }
+#game.touch-mode #touchShoot::after, #game.touch-mode #touchContext::after { content: ""; position: absolute; inset: -12px; border-radius: 50%; }
+#game.touch-mode #touchJoystick, #game.touch-mode #touchAimJoystick, #game.touch-mode #touchRadar { z-index: 1; }
 #touchAimJoystick { grid-column: 2; grid-row: 2; }
 #game.movement-right #touchWeaponControls { left: 12px; right: auto; }
 #game.movement-right #touchItem, #game.movement-right #touchAimJoystick { grid-column: 1; }
