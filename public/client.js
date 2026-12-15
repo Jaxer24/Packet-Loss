@@ -2739,7 +2739,7 @@ function updateHud() {
   if ($("hud").innerHTML !== html) $("hud").innerHTML = html;
   if ($("matchStatus").innerHTML !== matchPanel) $("matchStatus").innerHTML = matchPanel;
   if ($("serverStatus").innerHTML !== servers) $("serverStatus").innerHTML = servers;
-  setHint(hint);
+  setHint(myTeam === "spectator" ? "" : hint);
 }
 
 // The animation loop renders the most recent snapshot; networking runs independently.
