@@ -75,7 +75,7 @@ class Game {
     this.result = null;
     this.t = nowSec();
     this.host = null;
-    this.difficulty = "normal";
+    this.difficulty = tutorial ? "easy" : "normal";
   }
 
   // =============== LOBBY ===============
@@ -418,11 +418,13 @@ class Game {
       this.broadcastLobby();
     } else if (msg.t === "spectator_mode" && this.phase === "playing" && typeof msg.enabled === "boolean") {
       this.setSpectatorMode(p, msg.enabled);
-    } else if (msg.t === "hard_mode" && this.phase === "lobby" && name === this.hostName() &&
+    } else if (msg.t === "hard_mode" && !this.tutorial &&
+        this.phase === "lobby" && name === this.hostName() &&
         typeof msg.enabled === "boolean") {
       this.difficulty = msg.enabled ? "hard" : "normal";
       this.broadcastLobby();
     } else if (msg.t === "difficulty" && this.phase === "lobby" && name === this.hostName() &&
+        !this.tutorial &&
         Object.hasOwn(DIFFICULTY_RULES, msg.level)) {
       this.difficulty = msg.level;
       this.broadcastLobby();
@@ -1365,7 +1367,7 @@ class Game {
       target.hp -= amount - absorbed;
       if (target.bot && source && source.shooter && source.shooter.kind === "guard") {
         target.botThreat = source.shooter.id;
-        target.botFleeUntil = this.t + 4;
+        target.botFleeUntil = this.t + (this.difficulty === "easy" ? 2.5 : 4);
         target.botRepathAt = 0;
       }
       if (target.hp <= 0) {
@@ -1722,7 +1724,9 @@ class Game {
       if (player.extraction.readyAt !== null) {
         const timed = !player.bot && !FINISH_MINIGAMES.has(attempt.game);
         const activeEnd = timed ? Math.min(t, attempt.readyAt + C.serverChallengeSeconds) : t;
-        const activeTime = Math.max(0, activeEnd - Math.max(t - dt, attempt.readyAt));
+        const extractionRate = player.bot && this.difficulty === "easy" ? 0.75 : 1;
+        const activeTime = Math.max(0, activeEnd - Math.max(t - dt, attempt.readyAt)) *
+          extractionRate;
         s.progress = Math.min(this.rules.serverHackSeconds, s.progress + activeTime);
         if (s.progress >= this.rules.serverHackSeconds) {
           this.completeServerExtraction(player, s);

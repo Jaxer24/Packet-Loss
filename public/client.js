@@ -395,8 +395,8 @@ $("joinRed").onclick = () => send({ t: "team", team: "red" });
 $("joinBlue").onclick = () => send({ t: "team", team: "blue" });
 $("btnStart").onclick = () => send({ t: "start" });
 $("btnHardMode").onclick = () => {
-  const order = ["Training Wheels", "Regular Game", "Hard Mode"];
-  const next = order[(order.indexOf(lobby.difficulty || "Regular Game") + 1) % order.length];
+  const order = ["easy", "normal", "hard"];
+  const next = order[(order.indexOf(lobby.difficulty || "normal") + 1) % order.length];
   send({ t: "difficulty", level: next });
 };
 $("btnBack").onclick = () => send({ t: "lobby" });
@@ -685,7 +685,8 @@ function renderLobby() {
   $("btnStart").classList.toggle("hidden", !iAmHost);
   $("btnHardMode").classList.toggle("hidden", !iAmHost);
   const level = lobby.difficulty || "normal";
-  $("btnHardMode").textContent = `Difficulty: ${level[0].toUpperCase()}${level.slice(1)}`;
+  const difficultyLabels = { easy: "Easy", normal: "Normal", hard: "Hard" };
+  $("btnHardMode").textContent = `Difficulty: ${difficultyLabels[level] || "Normal"}`;
   $("lobbyMsg").textContent = iAmHost
     ? "You are the host. Start whenever teams look right (solo is allowed)."
     : "Waiting for the host to start...";

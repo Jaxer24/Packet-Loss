@@ -4,13 +4,16 @@ const { dist, segHitsRect } = require("./geom");
 const { availableCharges } = require("./charge-pool");
 
 const GUARD_AVOID_RADIUS = 150;
+const EASY_GUARD_AVOID_RADIUS = 100;
 const FLEE_DISTANCE = 350;
+const EASY_FLEE_DISTANCE = 260;
 
 function expanded(rect, amount) {
   return { x: rect.x - amount, y: rect.y - amount, w: rect.w + amount * 2, h: rect.h + amount * 2 };
 }
 
 function tickRedBot(game, bot, t) {
+  const easy = game.difficulty === "easy";
   bot.input = { mx: 0, my: 0, ax: bot.x + 1, ay: bot.y, fire: false, use: false, dispose: false };
   if (!bot.alive) return;
 
@@ -37,9 +40,12 @@ function tickRedBot(game, bot, t) {
   let destination = null;
   if (threat) {
     const angle = Math.atan2(bot.y - threat.y, bot.x - threat.x);
+    const fleeDistance = easy ? EASY_FLEE_DISTANCE : FLEE_DISTANCE;
     destination = {
-      x: Math.max(C.playerRadius, Math.min(M.WORLD.w - C.playerRadius, bot.x + Math.cos(angle) * FLEE_DISTANCE)),
-      y: Math.max(C.playerRadius, Math.min(M.WORLD.h - C.playerRadius, bot.y + Math.sin(angle) * FLEE_DISTANCE)),
+      x: Math.max(C.playerRadius, Math.min(M.WORLD.w - C.playerRadius,
+        bot.x + Math.cos(angle) * fleeDistance)),
+      y: Math.max(C.playerRadius, Math.min(M.WORLD.h - C.playerRadius,
+        bot.y + Math.sin(angle) * fleeDistance)),
     };
   } else if (!bot.extraction && target) {
     destination = target;
@@ -49,12 +55,13 @@ function tickRedBot(game, bot, t) {
     const targetKey = threat ? "flee:" + threat.id : destination.id;
     if (bot.botPathTarget !== targetKey || t >= (bot.botRepathAt || 0)) {
       const avoid = game.guards.filter((guard) => guard.alive).map((guard) => ({
-        x: guard.x, y: guard.y, radius: GUARD_AVOID_RADIUS,
+        x: guard.x, y: guard.y,
+        radius: easy ? EASY_GUARD_AVOID_RADIUS : GUARD_AVOID_RADIUS,
       }));
       bot.botPath = game.findWallPath(bot.x, bot.y, destination.x, destination.y, avoid);
       if (!bot.botPath.length) bot.botPath = game.findWallPath(bot.x, bot.y, destination.x, destination.y);
       bot.botPathTarget = targetKey;
-      bot.botRepathAt = t + 1;
+      bot.botRepathAt = t + (easy ? 2.5 : 1);
     }
     while (bot.botPath && bot.botPath.length && dist(bot.x, bot.y, bot.botPath[0].x, bot.botPath[0].y) < 20) {
       bot.botPath.shift();
@@ -62,8 +69,9 @@ function tickRedBot(game, bot, t) {
     const waypoint = bot.botPath && bot.botPath[0];
     if (waypoint) {
       const angle = Math.atan2(waypoint.y - bot.y, waypoint.x - bot.x);
-      bot.input.mx = Math.cos(angle);
-      bot.input.my = Math.sin(angle);
+      const speed = easy ? 0.75 : 1;
+      bot.input.mx = Math.cos(angle) * speed;
+      bot.input.my = Math.sin(angle) * speed;
     }
   } else {
     bot.botPath = [];
