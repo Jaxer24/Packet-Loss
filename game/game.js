@@ -32,14 +32,14 @@ const NORMAL_RULES = {
   guardFovDegrees: C.guardFovDegrees, guardLostSightSeconds: C.guardLostSightSeconds,
   guardInvestigationSeconds: C.guardInvestigationSeconds, regenDelaySeconds: C.healthRegenDelaySeconds,
   regenPerSecond: C.healthRegenPerSecond, counterhackKeep: C.counterhackProgressMultiplier,
-  guardFireInterval: 0.35, guardSpread: 0.2,
+  guardFireInterval: 0.35, guardSpread: 0.2, invulnSeconds: 0,
 };
 const DIFFICULTY_RULES = {
   easy: {
     ...NORMAL_RULES, guardDamage: 0.5, playerDamage: 1.5, serverHackSeconds: 10,
     hackRechargeSeconds: 5, guardSightRange: 280, guardFovDegrees: 70, guardLostSightSeconds: 6,
     guardInvestigationSeconds: 5, regenDelaySeconds: 3, regenPerSecond: 2.5, counterhackKeep: 0.8,
-    guardFireInterval: 0.7, guardSpread: 0.45,
+    guardFireInterval: 0.7, guardSpread: 0.45, invulnSeconds: 0.4,
   },
   normal: NORMAL_RULES,
   hard: { ...NORMAL_RULES, guardDamage: 1 },
@@ -1335,7 +1335,13 @@ class Game {
   }
 
   damage(target, amount, source) {
-    if (target.alive && amount > 0) target.lastDamageAt = this.t;
+    // Easy mode: brief invincibility after Red players or possessed guards are hit.
+    const grantsInvuln = target.kind === "red" || target.possessedBy;
+    if (grantsInvuln && target.alive && amount > 0 && this.t < (target.invulnUntil || 0)) return;
+    if (target.alive && amount > 0) {
+      target.lastDamageAt = this.t;
+      if (grantsInvuln) target.invulnUntil = this.t + this.rules.invulnSeconds;
+    }
     if (target.kind === "red") {
       if (!target.alive) {
         return;
