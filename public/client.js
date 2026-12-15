@@ -54,7 +54,7 @@ let lastAim = 0; // last shooter-view aim angle (kept while a radar is open)
 const keys = {};
 const mouse = { x: 0, y: 0, down: false };
 const TOUCH_AIM_RANGE = 200;
-const touch = { moveX: 0, moveY: 0, joystick: null, aimJoystick: null, aimX: 0, aimY: 0, aimActive: false, aimFire: false, aimMode: null, aimHeld: false, aimHoldTimer: null, canvas: null, canvasPoint: null, canvasStart: null, pinch: null, context: null, run: false };
+const touch = { moveX: 0, moveY: 0, joystick: null, aimJoystick: null, aimX: 0, aimY: 0, aimActive: false, aimFire: false, aimMode: null, aimHeld: false, aimHoldTimer: null, shootPointer: null, shootHeld: false, shootFire: false, shootTimer: null, shootOrigin: null, canvas: null, canvasPoint: null, canvasStart: null, pinch: null, context: null, run: false };
 const disp = {}; // smoothed display positions, keyed by entity
 const isTouchMode = () => $("game").classList.contains("touch-mode");
 if (matchMedia("(pointer: coarse)").matches) {
@@ -1039,6 +1039,81 @@ function resetTouchAim() {
   $("touchAimJoystick").classList.remove("firing");
 }
 
+function resetTouchShoot() {
+  clearTimeout(touch.shootTimer);
+  const wasFiring = touch.shootFire;
+  touch.shootPointer = null;
+  touch.shootHeld = false;
+  touch.shootFire = false;
+  $("touchShoot").style.transform = "";
+  $("touchShoot").classList.remove("firing");
+  if (wasFiring) sendInput();
+}
+
+function shootEntity() {
+  return snap && (myTeam === "red" ? snap.me : snap.me.guard);
+}
+
+$("touchShoot").addEventListener("pointerdown", (e) => {
+  if (touch.shootPointer !== null || !snap || minigame || isRadar() ||
+      !(myTeam === "red" ? snap.me.alive : myTeam === "blue" && snap.me.possessed && snap.me.guard)) return;
+  e.preventDefault();
+  touch.shootPointer = e.pointerId;
+  touch.shootOrigin = { x: e.clientX, y: e.clientY };
+  touch.shootHeld = false;
+  e.currentTarget.setPointerCapture(e.pointerId);
+  clearTimeout(touch.shootTimer);
+  touch.shootTimer = setTimeout(() => {
+    if (touch.shootPointer === null) return;
+    touch.shootHeld = true;
+    const entity = shootEntity();
+    if (entity && entity.cur === "pad") { act("use_equipped"); return; }
+    touch.shootFire = true;
+    $("touchShoot").classList.add("firing");
+    sendInput(true);
+  }, 160);
+});
+// While held, dragging from the press point acts as an aim joystick.
+$("touchShoot").addEventListener("pointermove", (e) => {
+  if (e.pointerId !== touch.shootPointer || !touch.shootHeld || !touch.shootOrigin) return;
+  e.preventDefault();
+  const radius = 40;
+  const x = e.clientX - touch.shootOrigin.x;
+  const y = e.clientY - touch.shootOrigin.y;
+  const distance = Math.hypot(x, y);
+  if (distance >= radius * 0.12) {
+    const aimScale = Math.min(distance / (radius * 0.75), 1) / distance;
+    touch.aimX = x * aimScale;
+    touch.aimY = y * aimScale;
+    touch.aimActive = true;
+  }
+  const nudge = distance > 12 ? 12 / distance : 1;
+  $("touchShoot").style.transform = `translate(${x * nudge}px, ${y * nudge}px)`;
+});
+function releaseTouchShoot(e) {
+  if (e.pointerId !== touch.shootPointer) return;
+  const wasTap = !touch.shootHeld;
+  clearTimeout(touch.shootTimer);
+  touch.shootPointer = null;
+  touch.shootHeld = false;
+  const wasFiring = touch.shootFire;
+  touch.shootFire = false;
+  $("touchShoot").style.transform = "";
+  $("touchShoot").classList.remove("firing");
+  if (wasTap && snap && !minigame && !isRadar()) {
+    const entity = shootEntity();
+    if (entity && entity.cur === "pad") act("use_equipped");
+    else {
+      touch.shootFire = true;
+      sendInput(true);
+      setTimeout(() => { touch.shootFire = false; sendInput(); }, 90);
+    }
+  } else if (wasFiring) sendInput();
+}
+$("touchShoot").addEventListener("pointerup", releaseTouchShoot);
+$("touchShoot").addEventListener("pointercancel", releaseTouchShoot);
+$("touchShoot").addEventListener("lostpointercapture", releaseTouchShoot);
+
 function moveTouchAim(e) {
   const rect = $("touchAimJoystick").getBoundingClientRect();
   const radius = Math.min(rect.width, rect.height) * 0.4;
@@ -1436,7 +1511,7 @@ function sendInput(fireNow = false) {
     my,
     ax,
     ay,
-    fire: canShoot && (mouse.down || (touch.aimActive && touch.aimFire && !!self && self.cur !== "pad")),
+    fire: canShoot && (mouse.down || (((touch.aimActive && touch.aimFire) || touch.shootFire) && !!self && self.cur !== "pad")),
     use: false,
     dispose: myTeam === "red" && spaceCorpseAction === "dispose",
     run,
@@ -2536,6 +2611,8 @@ function updateTouchControls() {
   $("touchControls").classList.toggle("hidden", !active || !!blocked);
   $("touchJoystick").classList.toggle("hidden", !canMove);
   $("touchAimJoystick").classList.toggle("hidden", !canAim);
+  $("touchShoot").classList.toggle("hidden", !canAim);
+  if (!canAim && touch.shootPointer !== null) resetTouchShoot();
   if (!canAim && (touch.aimActive || touch.aimJoystick !== null)) resetTouchAim();
   $("touchRadar").classList.toggle("hidden", !!extraction || !(myTeam === "spectator" ||
     (myTeam === "red" && snap.me.alive) || (myTeam === "blue" && snap.me.possessed)));
