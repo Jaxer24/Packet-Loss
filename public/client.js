@@ -255,6 +255,7 @@ const SFX_FILES = {
   shot: "Gunshot Sound Effect.mp3",
   whoosh: "Sci Fi Whoosh Sound Effect.mp3",
   grenade: "Grenade sound Effect.mp3",
+  pistol: "Silent Gun Effect.mp3",
   knife: "knife swish.mp3",
 };
 const sfxAudio = {};
@@ -288,7 +289,7 @@ function snapshotSounds(prev, next) {
   for (const b of next.bullets || []) {
     if (b.i > lastFxId && shots < 3) {
       shots++;
-      playSfx("shot", soundGain(b.x, b.y, listener));
+      playSfx(b.s ? "pistol" : "shot", soundGain(b.x, b.y, listener));
     }
   }
   for (const swing of next.knifeSwings || []) {

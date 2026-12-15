@@ -2192,7 +2192,7 @@ class Game {
         })),
       bullets: this.bullets
         .filter((b) => see(b.x, b.y))
-        .map((b) => ({ i: b.id, x: r(b.x), y: r(b.y), vx: r(b.vx), vy: r(b.vy) })),
+        .map((b) => ({ i: b.id, x: r(b.x), y: r(b.y), vx: r(b.vx), vy: r(b.vy), s: b.silent ? 1 : 0 })),
       knifeSwings: this.knifeSwings
         .filter((swing) => swing.until > this.t &&
           (swing.source === v || (v.team === "red" && swing.source.kind === "red") ||
