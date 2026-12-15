@@ -1,7 +1,8 @@
 * { box-sizing: border-box; }
 .controls-touch { display: none; }
 body.touch-mode .controls-art { display: none; }
-body.touch-mode .controls-touch { display: block; }
+body.touch-mode .controls-touch { display: block; width: 100%; max-height: 680px; object-fit: contain; }
+#teamControlsBody .controls-touch { max-height: 430px; }
 body { margin: 0; background: #080b10; color: #d7e0ea; font-family: Consolas, "Courier New", monospace; overflow: hidden; scrollbar-width: thin; scrollbar-color: #2fd17a #0e151e; }
 * { scrollbar-width: thin; scrollbar-color: #2fd17a #0e151e; }
 ::-webkit-scrollbar { width: 12px; height: 12px; }

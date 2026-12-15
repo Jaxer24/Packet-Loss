@@ -2654,6 +2654,9 @@ function updateHud() {
       hint = corpse.tag ? "Space: steal nametag" : "Hold Space: dispose body";
       touchContextHint = corpse.tag ? "Tap Action to steal the nametag, or hold it to dispose of the body."
         : "Hold Action to dispose of the body.";
+    } else if ((snap.corpses || []).some((c) => c.k === "guard" && !c.inv && c.tag)) {
+      hint = "Go to the body to steal ID";
+      touchContextHint = hint;
     }
     if (redRadar && me.alive) {
       hint =
