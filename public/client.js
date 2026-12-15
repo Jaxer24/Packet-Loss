@@ -54,7 +54,7 @@ let lastAim = 0; // last shooter-view aim angle (kept while a radar is open)
 const keys = {};
 const mouse = { x: 0, y: 0, down: false };
 const TOUCH_AIM_RANGE = 200;
-const touch = { moveX: 0, moveY: 0, joystick: null, aimJoystick: null, aimX: 0, aimY: 0, aimActive: false, aimFire: false, aimMode: null, aimHeld: false, aimHoldTimer: null, shootPointer: null, shootHeld: false, shootFire: false, shootTimer: null, shootOrigin: null, canvas: null, canvasPoint: null, canvasStart: null, pinch: null, context: null, run: false };
+const touch = { moveX: 0, moveY: 0, joystick: null, aimJoystick: null, aimX: 0, aimY: 0, aimActive: false, shootPointer: null, shootHeld: false, shootFire: false, shootTimer: null, shootOrigin: null, canvas: null, canvasPoint: null, canvasStart: null, pinch: null, context: null, run: false };
 const disp = {}; // smoothed display positions, keyed by entity
 const isTouchMode = () => $("game").classList.contains("touch-mode");
 if (matchMedia("(pointer: coarse)").matches) {
@@ -1029,14 +1029,9 @@ $("touchJoystick").addEventListener("pointercancel", releaseTouchJoystick);
 $("touchJoystick").addEventListener("lostpointercapture", releaseTouchJoystick);
 
 function resetTouchAim() {
-  clearTimeout(touch.aimHoldTimer);
-  touch.aimHeld = false;
   touch.aimJoystick = null;
   touch.aimActive = false;
-  touch.aimFire = false;
-  touch.aimMode = null;
   $("touchAimStick").style.transform = "";
-  $("touchAimJoystick").classList.remove("firing");
 }
 
 function resetTouchShoot() {
@@ -1129,15 +1124,7 @@ function moveTouchAim(e) {
     touch.aimY = (e.clientY - rect.top - rect.height / 2) * aimScale;
     touch.aimActive = true;
   }
-  const wasFiring = touch.aimFire;
-  touch.aimFire = touch.aimMode === "fire" && touch.aimHeld;
   $("touchAimStick").style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
-  $("touchAimJoystick").classList.toggle("firing", touch.aimFire);
-  const entity = myTeam === "red" ? snap.me : snap.me.guard;
-  if (touch.aimFire !== wasFiring) {
-    sendInput(touch.aimFire && entity && entity.cur !== "pad");
-    if (touch.aimFire && entity && entity.cur === "pad") act("use_equipped");
-  }
 }
 
 $("touchAimJoystick").addEventListener("pointerdown", (e) => {
@@ -1146,25 +1133,7 @@ $("touchAimJoystick").addEventListener("pointerdown", (e) => {
   e.preventDefault();
   touch.aimJoystick = e.pointerId;
   e.currentTarget.setPointerCapture(e.pointerId);
-  const rect = e.currentTarget.getBoundingClientRect();
-  const fromCenter = Math.hypot(e.clientX - rect.left - rect.width / 2, e.clientY - rect.top - rect.height / 2);
-  touch.aimMode = fromCenter <= $("touchAimStick").offsetWidth / 2 + 4 ? "aim" : "fire";
-  if (touch.aimMode === "fire" && touch.aimX === 0 && touch.aimY === 0) touch.aimY = -1;
-  touch.aimActive = true;
-  touch.aimHeld = false;
   moveTouchAim(e);
-  if (touch.aimMode === "fire") {
-    clearTimeout(touch.aimHoldTimer);
-    touch.aimHoldTimer = setTimeout(() => {
-      if (touch.aimJoystick === null) return;
-      touch.aimHeld = true;
-      touch.aimFire = true;
-      $("touchAimJoystick").classList.add("firing");
-      const entity = myTeam === "red" ? snap.me : snap.me.guard;
-      if (entity && entity.cur === "pad") act("use_equipped");
-      else sendInput(true);
-    }, 160);
-  }
 });
 $("touchAimJoystick").addEventListener("pointermove", (e) => {
   if (e.pointerId === touch.aimJoystick) {
@@ -1175,31 +1144,12 @@ $("touchAimJoystick").addEventListener("pointermove", (e) => {
 });
 function releaseTouchAim(e) {
   if (e.pointerId !== touch.aimJoystick) return;
-  const wasFiring = touch.aimFire;
-  const wasTap = touch.aimMode === "fire" && !touch.aimHeld;
-  clearTimeout(touch.aimHoldTimer);
-  touch.aimHeld = false;
   touch.aimJoystick = null;
-  touch.aimFire = false;
-  touch.aimMode = null;
   $("touchAimStick").style.transform = "";
-  $("touchAimJoystick").classList.remove("firing");
-  if (wasTap && snap && !minigame && !isRadar()) {
-    // A tap sends one shot toward the current aim direction.
-    const entity = myTeam === "red" ? snap.me : snap.me.guard;
-    if (entity && entity.cur === "pad") act("use_equipped");
-    else {
-      touch.aimActive = true;
-      touch.aimFire = true;
-      sendInput(true);
-      setTimeout(() => { touch.aimFire = false; sendInput(); }, 90);
-    }
-  } else if (wasFiring) sendInput();
 }
 $("touchAimJoystick").addEventListener("pointerup", releaseTouchAim);
 $("touchAimJoystick").addEventListener("pointercancel", releaseTouchAim);
 $("touchAimJoystick").addEventListener("lostpointercapture", releaseTouchAim);
-
 cv.addEventListener("pointerdown", (e) => {
   if (e.pointerType !== "touch" || !snap) return;
   e.preventDefault();
@@ -1511,7 +1461,7 @@ function sendInput(fireNow = false) {
     my,
     ax,
     ay,
-    fire: canShoot && (mouse.down || (((touch.aimActive && touch.aimFire) || touch.shootFire) && !!self && self.cur !== "pad")),
+    fire: canShoot && (mouse.down || (touch.shootFire && !!self && self.cur !== "pad")),
     use: false,
     dispose: myTeam === "red" && spaceCorpseAction === "dispose",
     run,
