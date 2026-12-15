@@ -218,6 +218,10 @@ $("blueEmp").onclick = () => {
 };
 // Ignore old play requests if the user pauses or changes screens before the promise settles.
 function playMusic() {
+  if (document.hidden) {
+    musicPausedByHide = true;
+    return;
+  }
   const request = ++musicRequest;
   $("musicToggle").textContent = "Pause music";
   $("musicStatus").textContent = "";
@@ -235,6 +239,7 @@ function playMusic() {
 $("musicToggle").onclick = () => {
   if (musicEnabled && !music.paused) {
     musicEnabled = false;
+    musicPausedByHide = false;
     musicRequest++;
     music.pause();
     $("musicToggle").textContent = "Play music";
@@ -244,6 +249,29 @@ $("musicToggle").onclick = () => {
     playMusic();
   }
 };
+// Pause music while the tab or app is in the background, then resume if it was playing.
+let musicPausedByHide = false;
+function pauseMusicForHide() {
+  if (musicEnabled && !music.paused) {
+    musicPausedByHide = true;
+    musicRequest++;
+    music.pause();
+  }
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) pauseMusicForHide();
+  else if (musicPausedByHide) {
+    musicPausedByHide = false;
+    if (musicEnabled) playMusic();
+  }
+});
+addEventListener("pagehide", pauseMusicForHide);
+addEventListener("pageshow", () => {
+  if (musicPausedByHide && !document.hidden) {
+    musicPausedByHide = false;
+    if (musicEnabled) playMusic();
+  }
+});
 music.addEventListener("error", () => {
   $("musicToggle").textContent = "Play music";
   $("musicStatus").textContent = "Music could not load. Check the audio file.";
