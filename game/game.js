@@ -24,6 +24,26 @@ const KNIFE_COOLDOWN_SECONDS = 0.5;
 const KNIFE_EFFECT_SECONDS = 0.25;
 const MINIGAMES = ["flappy", "maze", "meteors", "pacman", "routing", "orbit", "scanner"];
 const FINISH_MINIGAMES = new Set(["maze", "pacman", "routing"]);
+// Tunable rules per lobby difficulty. Normal and hard share these values; hard also enables
+// recoil, extractor tracking and scaling minigames elsewhere.
+const NORMAL_RULES = {
+  guardDamage: 0.8, playerDamage: 1, serverHackSeconds: C.serverHackSeconds,
+  hackRechargeSeconds: C.remoteHackRechargeSeconds, guardSightRange: C.guardSightRange,
+  guardFovDegrees: C.guardFovDegrees, guardLostSightSeconds: C.guardLostSightSeconds,
+  guardInvestigationSeconds: C.guardInvestigationSeconds, regenDelaySeconds: C.healthRegenDelaySeconds,
+  regenPerSecond: C.healthRegenPerSecond, counterhackKeep: C.counterhackProgressMultiplier,
+  guardFireInterval: 0.35, guardSpread: 0.2,
+};
+const DIFFICULTY_RULES = {
+  easy: {
+    ...NORMAL_RULES, guardDamage: 0.5, playerDamage: 1.5, serverHackSeconds: 10,
+    hackRechargeSeconds: 5, guardSightRange: 280, guardFovDegrees: 70, guardLostSightSeconds: 6,
+    guardInvestigationSeconds: 5, regenDelaySeconds: 3, regenPerSecond: 2.5, counterhackKeep: 0.8,
+    guardFireInterval: 0.7, guardSpread: 0.45,
+  },
+  normal: NORMAL_RULES,
+  hard: { ...NORMAL_RULES, guardDamage: 1 },
+};
 const EQUIPMENT_ACTIONS = new Set(["reload", "knife", "weapon_cycle", "weapon_select", "use_equipped", "use_pad"]);
 const randomMinigame = () => MINIGAMES[Math.floor(Math.random() * MINIGAMES.length)];
 const GUNS = {
@@ -51,7 +71,7 @@ class Game {
     this.result = null;
     this.t = nowSec();
     this.host = null;
-    this.hardMode = false;
+    this.difficulty = "normal";
   }
 
   // =============== LOBBY ===============
@@ -113,6 +133,7 @@ class Game {
       result: this.result,
       host: this.hostName(),
       hardMode: this.hardMode,
+      difficulty: this.difficulty,
       players: [...this.players.values()].map((p) => ({
         name: p.name,
         team: p.team,
@@ -215,7 +236,7 @@ class Game {
     this.lightsCdUntil = 0;
     this.nextShift = t + C.guardRouteShiftSeconds;
     this.redPool = teamChargePool(
-      C.remoteHackCharges, reds.length, C.teamChargeMultiplier, C.remoteHackRechargeSeconds,
+      C.remoteHackCharges, reds.length, C.teamChargeMultiplier, this.rules.hackRechargeSeconds,
     );
     this.bluePool = teamChargePool(
       C.blueSecurityCharges, blues.length, C.teamChargeMultiplier, C.blueSecurityRechargeSeconds,
@@ -361,13 +382,13 @@ class Game {
         darkRadius: C.visionRadiusDark,
         coneRange: C.visionConeRange,
         coneDeg: C.visionConeDegrees,
-        serverHackSeconds: C.serverHackSeconds,
+        serverHackSeconds: this.rules.serverHackSeconds,
         respawnMax: C.respawnMaxSeconds,
         disposeSeconds: C.corpseDisposeSeconds,
         playerRadius: C.playerRadius,
         redHp: C.redHp,
         guardHp: C.guardHp,
-        guardFovDegrees: C.guardFovDegrees,
+        guardFovDegrees: this.rules.guardFovDegrees,
         maxArmor: C.redMaxArmor,
         grenadeRadius: C.grenadeRadius,
         pistolAmmo: C.pistolAmmo,
@@ -394,7 +415,11 @@ class Game {
       this.setSpectatorMode(p, msg.enabled);
     } else if (msg.t === "hard_mode" && this.phase === "lobby" && name === this.hostName() &&
         typeof msg.enabled === "boolean") {
-      this.hardMode = msg.enabled;
+      this.difficulty = msg.enabled ? "hard" : "normal";
+      this.broadcastLobby();
+    } else if (msg.t === "difficulty" && this.phase === "lobby" && name === this.hostName() &&
+        Object.hasOwn(DIFFICULTY_RULES, msg.level)) {
+      this.difficulty = msg.level;
       this.broadcastLobby();
     } else if (msg.t === "start" && this.phase === "lobby" && name === this.hostName()) {
       const n = [...this.players.values()].filter(
@@ -564,7 +589,7 @@ class Game {
           t - p.extraction.startedAt < C.serverChallengeEntrySeconds) {
         p.extraction.readyAt = t;
         if (this.hardMode) {
-          this.alertGuards(p.x, p.y, Infinity, C.guardInvestigationSeconds, this.manualAlertSequence);
+          this.alertGuards(p.x, p.y, Infinity, this.rules.guardInvestigationSeconds, this.manualAlertSequence);
         }
       } else if (m.a === "server_result") {
         this.finishServerChallenge(p, m);
@@ -578,7 +603,7 @@ class Game {
   minigameDifficulty(serverId = null) {
     if (!this.hardMode) return 0;
     const progress = this.servers.reduce((sum, server) =>
-      sum + (server.done ? 1 : server.id === serverId ? server.progress / C.serverHackSeconds : 0), 0);
+      sum + (server.done ? 1 : server.id === serverId ? server.progress / this.rules.serverHackSeconds : 0), 0);
     const elapsed = Math.max(0, Math.min(1, (this.t - this.startedAt) / C.matchSeconds));
     return Math.max(0, Math.min(1, progress * 0.18 + elapsed * 0.35));
   }
@@ -674,7 +699,7 @@ class Game {
     if (dist(p.x, p.y, server.x, server.y) >= C.serverHackRange) {
       return this.toPlayer(p, "Get closer to the server before starting extraction.");
     }
-    if (!useCharge(this.redPool, C.remoteHackRechargeSeconds, this.t)) {
+    if (!useCharge(this.redPool, this.rules.hackRechargeSeconds, this.t)) {
       return this.toPlayer(p, "No hack charges left.");
     }
     if (p.disguise) {
@@ -687,7 +712,7 @@ class Game {
       for (const guard of this.guards) {
         if (!guard.alive || guard.possessedBy) continue;
         guard.state = "investigate";
-        guard.until = this.t + C.guardInvestigationSeconds;
+        guard.until = this.t + this.rules.guardInvestigationSeconds;
         guard.target = { x: p.x, y: p.y };
         guard.extractionTarget = p.name;
         guard.seenPlayer = null;
@@ -755,7 +780,7 @@ class Game {
       guard.seenPlayer = null;
       guard.state = "investigate";
       guard.target = { x: p.x, y: p.y };
-      guard.until = this.t + C.guardInvestigationSeconds;
+      guard.until = this.t + this.rules.guardInvestigationSeconds;
       guard.path = [];
     }
     this.send(p.name, { t: "minigame_cancel", id: attempt.challengeId, text: reason });
@@ -781,7 +806,7 @@ class Game {
   }
 
   completeServerExtraction(player, server) {
-    server.progress = C.serverHackSeconds;
+    server.progress = this.rules.serverHackSeconds;
     server.done = true;
     this.stopServerExtraction(player);
     this.toAll("SERVER " + server.id + " EXTRACTED (" +
@@ -805,7 +830,7 @@ class Game {
     if (this.empContainsPoint(p.x, p.y) || this.empIntersectsDevice(device)) {
       return this.toPlayer(p, "EMP interference prevents hacking.");
     }
-    if (!useCharge(this.redPool, C.remoteHackRechargeSeconds, this.t)) {
+    if (!useCharge(this.redPool, this.rules.hackRechargeSeconds, this.t)) {
       return this.toPlayer(p, "No remote hack charges left.");
     }
     if (door) {
@@ -934,11 +959,11 @@ class Game {
         this.latestManualAlert = {
           x: m.x,
           y: m.y,
-          until: t + C.guardInvestigationSeconds,
+          until: t + this.rules.guardInvestigationSeconds,
           sequence: this.manualAlertSequence,
         };
         this.addPing("manual", m.x, m.y, C.alertSeconds);
-        this.alertGuards(m.x, m.y, C.alertRange, C.guardInvestigationSeconds, this.manualAlertSequence);
+        this.alertGuards(m.x, m.y, C.alertRange, this.rules.guardInvestigationSeconds, this.manualAlertSequence);
         this.toTeam("blue", p.name + " sent guards to investigate.");
       }
     } else if (EQUIPMENT_ACTIONS.has(m.a)) {
@@ -1041,7 +1066,7 @@ class Game {
         s && !s.done &&
         s.extractor && s.extractionId === attempt.sessionId
       ) {
-        s.progress *= C.counterhackProgressMultiplier;
+        s.progress *= this.rules.counterhackKeep;
         s.lockoutUntil = t + C.serverCounterLockoutSeconds;
         const red = this.players.get(s.extractor);
         if (red) this.stopServerExtraction(red, "Counterhacked! Return after the server lockout.");
@@ -1182,7 +1207,7 @@ class Game {
   // Loud noise (gunfire/explosion): Blue gets a fixed marker; nearby guards come to look.
   makeNoise(x, y) {
     this.addPing("shot", x, y, C.gunshotMarkerSeconds);
-    this.alertGuards(x, y, 800, C.guardInvestigationSeconds);
+    this.alertGuards(x, y, 800, this.rules.guardInvestigationSeconds);
   }
 
   // If a guard or active camera can see a disguised Red doing something suspicious, the disguise breaks.
@@ -1193,7 +1218,7 @@ class Game {
     const seenByGuard = this.guards.some(
       (g) =>
         g.alive &&
-        dist(g.x, g.y, p.x, p.y) < C.guardSightRange &&
+        dist(g.x, g.y, p.x, p.y) < this.rules.guardSightRange &&
         this.los(g.x, g.y, p.x, p.y),
     );
     const seenByCam = this.cams.some((c) => this.camActive(c) && this.camSees(c, p));
@@ -1344,7 +1369,7 @@ class Game {
       ) {
         target.state = "investigate";
         target.target = { x: source.x, y: source.y };
-        target.until = this.t + C.guardInvestigationSeconds;
+        target.until = this.t + this.rules.guardInvestigationSeconds;
         target.path = [];
       }
     }
@@ -1352,8 +1377,8 @@ class Game {
 
   regenerateHealth(entity, maxHealth, dt, t) {
     if (!entity.alive || entity.lastDamageAt === null || entity.hp >= maxHealth) return;
-    const elapsed = Math.min(dt, Math.max(0, t - entity.lastDamageAt - C.healthRegenDelaySeconds));
-    entity.hp = Math.min(maxHealth, entity.hp + elapsed * C.healthRegenPerSecond);
+    const elapsed = Math.min(dt, Math.max(0, t - entity.lastDamageAt - this.rules.regenDelaySeconds));
+    entity.hp = Math.min(maxHealth, entity.hp + elapsed * this.rules.regenPerSecond);
   }
 
   killRed(p) {
@@ -1435,6 +1460,18 @@ class Game {
 
   // =============== MAIN TICK ===============
   // Advance simulation using a fixed step, then send each connected player a filtered view.
+  get rules() {
+    return DIFFICULTY_RULES[this.difficulty] || DIFFICULTY_RULES.normal;
+  }
+
+  get hardMode() {
+    return this.difficulty === "hard";
+  }
+
+  set hardMode(enabled) {
+    this.difficulty = enabled ? "hard" : "normal";
+  }
+
   tick() {
     const t = (this.t = nowSec());
     const dt = 1 / C.tickRate;
@@ -1665,8 +1702,8 @@ class Game {
         const timed = !player.bot && !FINISH_MINIGAMES.has(attempt.game);
         const activeEnd = timed ? Math.min(t, attempt.readyAt + C.serverChallengeSeconds) : t;
         const activeTime = Math.max(0, activeEnd - Math.max(t - dt, attempt.readyAt));
-        s.progress = Math.min(C.serverHackSeconds, s.progress + activeTime);
-        if (s.progress >= C.serverHackSeconds) {
+        s.progress = Math.min(this.rules.serverHackSeconds, s.progress + activeTime);
+        if (s.progress >= this.rules.serverHackSeconds) {
           this.completeServerExtraction(player, s);
         } else if (timed && t - attempt.readyAt >= C.serverChallengeSeconds) {
           this.startServerChallenge(player);
@@ -1703,7 +1740,7 @@ class Game {
       if (guard.state !== "investigate") guard.path = [];
       guard.state = "investigate";
       guard.target = { x: nearest.x, y: nearest.y };
-      guard.until = t + C.guardInvestigationSeconds;
+      guard.until = t + this.rules.guardInvestigationSeconds;
     }
   }
 
@@ -1753,8 +1790,11 @@ class Game {
           if (distPointToSegment(tg.x, tg.y, b.x, b.y, nx, ny) < RADIUS + 2) {
             const shooter = b.ownerKind === "guard"
               ? this.guards.find((guard) => guard.id === b.owner) : null;
-            // Easy mode (hard mode off): AI guards deal 80% damage; possessed guards are unchanged.
-            const scale = !this.hardMode && shooter && !shooter.possessedBy ? 0.8 : 1;
+            // AI guards scale their damage by difficulty; possessed guards are unchanged.
+            // Red and possessed-guard bullets hitting a guard also scale (easy mode).
+            let scale = 1;
+            if (shooter && !shooter.possessedBy) scale = this.rules.guardDamage;
+            else if (tg.kind !== "red" && b.ownerKind === "red") scale = this.rules.playerDamage;
             this.damage(tg, b.dmg * scale, {
               x: b.x - b.vx, y: b.y - b.vy,
               silent: b.silent,
@@ -1801,13 +1841,13 @@ class Game {
   // A guard sees nearby targets in any direction; distant targets must be in its view cone.
   guardSees(g, x, y) {
     const d = dist(g.x, g.y, x, y);
-    if (d > C.guardSightRange) {
+    if (d > this.rules.guardSightRange) {
       return false;
     }
     if (
       d > 45 &&
       Math.abs(angleDiff(Math.atan2(y - g.y, x - g.x), g.angle)) >
-        (C.guardFovDegrees * Math.PI) / 360
+        (this.rules.guardFovDegrees * Math.PI) / 360
     ) {
       return false;
     }
@@ -1887,7 +1927,7 @@ class Game {
       if (g.extractionTarget !== extractor.name) g.path = [];
       g.state = "investigate";
       g.target = { x: extractor.x, y: extractor.y };
-      g.until = t + C.guardInvestigationSeconds;
+      g.until = t + this.rules.guardInvestigationSeconds;
       g.extractionTarget = extractor.name;
       g.seenPlayer = null;
       g.lastSeen = t;
@@ -1901,7 +1941,7 @@ class Game {
       g.extractionTarget = null;
       if (g.state === "chase" && t - g.lastSeen > 1.5) {
         g.state = "investigate";
-        g.until = t + C.guardLostSightSeconds;
+        g.until = t + this.rules.guardLostSightSeconds;
         g.seenPlayer = null;
       }
     }
@@ -1940,10 +1980,10 @@ class Game {
     ) ? trackedExtractor : null);
     if (shotTarget) {
       const shotDistance = dist(g.x, g.y, shotTarget.x, shotTarget.y);
-      if (t >= g.nextShot && shotDistance < 420) {
-        g.nextShot = t + 0.35;
+      if (t >= g.nextShot && shotDistance < this.rules.guardSightRange) {
+        g.nextShot = t + this.rules.guardFireInterval;
         g.angle = Math.atan2(shotTarget.y - g.y, shotTarget.x - g.x);
-        this.spawnBullet(g, g.angle + (Math.random() - 0.5) * 0.2, C.pistolDamage);
+        this.spawnBullet(g, g.angle + (Math.random() - 0.5) * this.rules.guardSpread, C.pistolDamage);
       }
     }
 
@@ -2006,7 +2046,7 @@ class Game {
   discoverCorpse(c) {
     c.discovered = true;
     this.addPing("alert", c.x, c.y, 20);
-    this.alertGuards(c.x, c.y, 700, C.guardInvestigationSeconds);
+    this.alertGuards(c.x, c.y, 700, this.rules.guardInvestigationSeconds);
     this.toTeam("blue", "A guard found a body!");
     for (const p of this.redPlayers()) {
       if (p.disguise === c.id) {
@@ -2163,7 +2203,7 @@ class Game {
       })),
       servers: this.servers.map((s) => ({
         id: s.id,
-        p: Math.floor((s.progress / C.serverHackSeconds) * 1000) / 1000,
+        p: Math.floor((s.progress / this.rules.serverHackSeconds) * 1000) / 1000,
         done: s.done ? 1 : 0,
         ex: s.extractor ? 1 : 0,
         lock: s.lockoutUntil > t ? 1 : 0,

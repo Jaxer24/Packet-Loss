@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Packet Loss</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="style.css?v=touch-31">
+  <link rel="stylesheet" href="style.css?v=touch-32">
 </head>
 <body>
   <audio id="backgroundMusic" src="EXITUS%20-%20Dark%20Techno%20Industrial%20-%20Copyright%20Free%20Music.mp3" loop preload="none"></audio>
@@ -64,8 +64,8 @@
       <p>Lobby code: <strong id="lobbyCode"></strong></p>
       <p id="lobbyPrivacy"></p>
       <button id="btnPrivacy" class="alt small hidden"></button>
-      <button id="btnHardMode" class="alt small hidden" aria-describedby="hardModeHelp" data-tooltip="Hard mode enables recoil, aggressive guards during extraction, and harder minigames over time.">Hard mode: OFF</button>
-      <span id="hardModeHelp" class="hidden">Hard mode enables recoil, aggressive guards during extraction, and harder minigames over time.</span>
+      <button id="btnHardMode" class="alt small hidden" aria-describedby="hardModeHelp" data-tooltip="Click to cycle Easy / Normal / Hard. Easy: guards are weaker and less alert, you hit harder, hacks are faster. Hard: recoil, aggressive guards during extraction, harder minigames.">Difficulty: Normal</button>
+      <span id="hardModeHelp" class="hidden">Cycle Easy, Normal or Hard difficulty. Easy: weaker, less alert guards, stronger player, faster hacks. Hard: recoil, aggressive guards, harder minigames.</span>
       <details class="lobby-guide">
         <summary>Team Goals &amp; Controls</summary>
         <div class="lobby-team-guides">
@@ -141,7 +141,7 @@
           <button id="touchPad" type="button" class="hidden"></button>
           <button id="touchContext" type="button">Action</button>
         </div>
-        <div id="touchAimJoystick" role="application" aria-label="Aim joystick; push fully to use item"><span id="touchAimStick"></span></div>
+        <div id="touchAimJoystick" role="application" aria-label="Aim joystick; drag the outer ring to aim, hold the center circle to shoot"><span id="touchAimStick"></span></div>
       </div>
       <div id="touchMovementControls">
         <button id="touchRadar" type="button">Radar</button>
@@ -175,7 +175,7 @@
   <script src="wall-destruction.js?v=1"></script>
   <script src="camera-visibility.js?v=1"></script>
   <script src="drawing.js?v=1"></script>
-  <script src="client.js?v=touch-32"></script>
+  <script src="client.js?v=touch-34"></script>
 </body>
 </html>
 

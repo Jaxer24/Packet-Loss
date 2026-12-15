@@ -54,7 +54,7 @@ let lastAim = 0; // last shooter-view aim angle (kept while a radar is open)
 const keys = {};
 const mouse = { x: 0, y: 0, down: false };
 const TOUCH_AIM_RANGE = 200;
-const touch = { moveX: 0, moveY: 0, joystick: null, aimJoystick: null, aimX: 0, aimY: 0, aimActive: false, aimFire: false, canvas: null, canvasPoint: null, canvasStart: null, pinch: null, context: null, run: false };
+const touch = { moveX: 0, moveY: 0, joystick: null, aimJoystick: null, aimX: 0, aimY: 0, aimActive: false, aimFire: false, aimMode: null, canvas: null, canvasPoint: null, canvasStart: null, pinch: null, context: null, run: false };
 const disp = {}; // smoothed display positions, keyed by entity
 const isTouchMode = () => $("game").classList.contains("touch-mode");
 if (matchMedia("(pointer: coarse)").matches) {
@@ -394,7 +394,11 @@ $("feedbackForm").onsubmit = async (event) => {
 $("joinRed").onclick = () => send({ t: "team", team: "red" });
 $("joinBlue").onclick = () => send({ t: "team", team: "blue" });
 $("btnStart").onclick = () => send({ t: "start" });
-$("btnHardMode").onclick = () => send({ t: "hard_mode", enabled: !lobby.hardMode });
+$("btnHardMode").onclick = () => {
+  const order = ["easy", "normal", "hard"];
+  const next = order[(order.indexOf(lobby.difficulty || "normal") + 1) % order.length];
+  send({ t: "difficulty", level: next });
+};
 $("btnBack").onclick = () => send({ t: "lobby" });
 $("btnHost").onclick = () => send({ t: "host_lobby" });
 $("btnRandom").onclick = () => send({ t: "join_random" });
@@ -680,7 +684,8 @@ function renderLobby() {
   $("btnPrivacy").textContent = lobby.private ? "OPEN game" : "PRIVATE game";
   $("btnStart").classList.toggle("hidden", !iAmHost);
   $("btnHardMode").classList.toggle("hidden", !iAmHost);
-  $("btnHardMode").textContent = `Hard mode: ${lobby.hardMode ? "ON" : "OFF"}`;
+  const level = lobby.difficulty || "normal";
+  $("btnHardMode").textContent = `Difficulty: ${level[0].toUpperCase()}${level.slice(1)}`;
   $("lobbyMsg").textContent = iAmHost
     ? "You are the host. Start whenever teams look right (solo is allowed)."
     : "Waiting for the host to start...";
@@ -1027,6 +1032,7 @@ function resetTouchAim() {
   touch.aimJoystick = null;
   touch.aimActive = false;
   touch.aimFire = false;
+  touch.aimMode = null;
   $("touchAimStick").style.transform = "";
   $("touchAimJoystick").classList.remove("firing");
 }
@@ -1047,7 +1053,7 @@ function moveTouchAim(e) {
     touch.aimActive = true;
   }
   const wasFiring = touch.aimFire;
-  touch.aimFire = distance >= radius;
+  touch.aimFire = touch.aimMode === "fire";
   $("touchAimStick").style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
   $("touchAimJoystick").classList.toggle("firing", touch.aimFire);
   const entity = myTeam === "red" ? snap.me : snap.me.guard;
@@ -1063,6 +1069,11 @@ $("touchAimJoystick").addEventListener("pointerdown", (e) => {
   e.preventDefault();
   touch.aimJoystick = e.pointerId;
   e.currentTarget.setPointerCapture(e.pointerId);
+  const rect = e.currentTarget.getBoundingClientRect();
+  const fromCenter = Math.hypot(e.clientX - rect.left - rect.width / 2, e.clientY - rect.top - rect.height / 2);
+  touch.aimMode = fromCenter <= $("touchAimStick").offsetWidth / 2 + 4 ? "fire" : "aim";
+  if (touch.aimMode === "fire" && touch.aimX === 0 && touch.aimY === 0) touch.aimY = -1;
+  if (touch.aimMode === "fire") touch.aimActive = true;
   moveTouchAim(e);
 });
 $("touchAimJoystick").addEventListener("pointermove", (e) => {
@@ -1077,6 +1088,7 @@ function releaseTouchAim(e) {
   const wasFiring = touch.aimFire;
   touch.aimJoystick = null;
   touch.aimFire = false;
+  touch.aimMode = null;
   $("touchAimStick").style.transform = "";
   $("touchAimJoystick").classList.remove("firing");
   if (wasFiring) sendInput();
