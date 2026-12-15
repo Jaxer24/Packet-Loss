@@ -460,6 +460,10 @@ class Game {
           this.fire(entity, this.t);
         }
       }
+    } else if (msg.t === "spectator_teleport" && this.phase === "playing" && p.team === "spectator" &&
+        Number.isFinite(msg.x) && Number.isFinite(msg.y)) {
+      p.x = Math.max(0, Math.min(M.WORLD.w, msg.x));
+      p.y = Math.max(0, Math.min(M.WORLD.h, msg.y));
     } else if (msg.t === "act" && this.phase === "playing" && p.team !== "spectator") {
       this.act(p, msg);
     }

@@ -944,6 +944,10 @@ function endCanvasPointer(e, cancelled = false) {
         else hackClick(gesture.world);
       } else if (myTeam === "blue") {
         radarClick(gesture.world);
+      } else if (myTeam === "spectator") {
+        send({ t: "spectator_teleport", x: gesture.world.x, y: gesture.world.y });
+        redRadar = false;
+        radarView = null;
       }
     }
   }
@@ -2669,7 +2673,7 @@ function updateHud() {
   if (myTeam === "spectator") {
     panels = `<div class="hud-row">${hudPanel("Spectator", hudStat("Mode", "WATCHING"))}</div>`;
     hint = isRadar()
-      ? "Spectator map: Tab closes | scroll zoom, drag pan | WASD move, Shift run"
+      ? "Spectator map: click to teleport, Tab closes | scroll zoom, drag pan | WASD move, Shift run"
       : "Spectator: WASD move through walls, Shift run | Tab opens map";
   } else if (myTeam === "red") {
     const sv = map.servers.find(
@@ -2715,7 +2719,7 @@ function updateHud() {
       hint = respawnStarting ? "Respawn selected. Complete the challenge or wait for auto-respawn."
         : "Tap a spawn or wait for auto-respawn. Drag to pan; pinch to zoom.";
     } else if (isRadar()) {
-      hint = myTeam === "spectator" ? "Drag to pan; pinch to zoom. Tap Radar to close."
+      hint = myTeam === "spectator" ? "Tap the map to teleport there. Drag to pan; pinch to zoom. Tap Radar to close."
         : myTeam === "blue" ? (bluePlacement === "emp"
           ? "Tap the radar to place the EMP, or tap EMP to cancel."
           : "Tap guards or devices, or empty space to alert. Drag to pan; pinch to zoom.")
