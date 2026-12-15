@@ -1056,7 +1056,7 @@ class Game {
       s.counterCooldownUntil = t + C.serverCounterCooldownSeconds;
       p.counter = {
         server: s.id, sessionId: s.extractionId, startedAt: t, readyAt: null,
-        id: rid(), game: randomMinigame(this.difficulty),
+        id: rid(), game: randomMinigame(this.difficulty), guardId: p.possessed || null,
       };
       this.send(p.name, {
         t: "minigame",
@@ -1117,6 +1117,13 @@ class Game {
 
   releaseGuard(p) {
     const g = this.guards.find((x) => x.possessedBy === p.name);
+    if (p.counter && p.counter.guardId) {
+      this.send(p.name, {
+        t: "minigame_cancel", id: p.counter.id,
+        text: "Counterhack interrupted because your guard was released.",
+      });
+      p.counter = null;
+    }
     if (g) {
       g.possessedBy = null;
       g.input = null;
@@ -2101,7 +2108,7 @@ class Game {
     g.name = g.id;
     const player = this.players.get(g.possessedBy);
     if (player) this.collectLockers(g, previousX, previousY, player, t);
-    if (!g.reloading && inp.fire) {
+    if (!g.reloading && inp.fire && !(player && player.counter)) {
       this.fire(g, t);
     }
   }

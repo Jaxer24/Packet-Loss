@@ -242,8 +242,8 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
   #game.touch-mode.extraction-active #minigameCanvas { width: min(100%, calc(166.667vh - 466.333px)); }
 }
 @media (orientation: portrait) {
-  #game.touch-mode #touchContext { left: 82px; bottom: 134px; }
-  #game.touch-mode.movement-right #touchContext { left: auto; right: 82px; }
+  #game.touch-mode #touchContext { left: 100px; bottom: 134px; }
+  #game.touch-mode.movement-right #touchContext { left: auto; right: 100px; }
   #game.touch-mode #touchRadar { position: fixed; left: 12px; bottom: 134px; height: 56px; }
   #game.touch-mode.movement-right #touchRadar { left: auto; right: 12px; }
   #game.touch-mode.extraction-active .extraction-overlay { align-items: flex-end; padding: 6px; }

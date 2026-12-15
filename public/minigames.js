@@ -26,6 +26,7 @@ class MouseMinigame {
     this.pointerType = null;
     this.ended = false;
     this.finishBased = FINISH_MINIGAMES.has(type);
+    this.mazeRadius = MAZE_PATH_RADIUS;
     this.completedMazes = 0;
     this.completedRoutes = 0;
     this.mazeIndex = 0;

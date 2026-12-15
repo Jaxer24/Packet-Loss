@@ -105,7 +105,7 @@ const tutorialSteps = {
   blue: [
     ["Your mission", "You are Blue security. Protect the servers until time runs out. Red wins by extracting all three. The match keeps running while these tips are open."],
     ["Radar and guards", "Use the radar to watch the facility. Click a guard to possess it. Move with WASD or arrow keys, run with Shift, and aim and use equipment with the mouse. Press Tab to release the guard."],
-    ["Counter Red", "Click hacked cameras or lasers to restore them, or open doors to close them. Click an extracting server to start a counterhack challenge. Security actions use shared charges."],
+    ["Counter Red", "Click hacked cameras or lasers to restore them, or open doors to close them. Click an extracting server to start a counterhack challenge. While possessing a guard, aim at a target and press Space or right-click. Security actions use shared charges."],
     ["Security abilities", "Use the radar buttons to trigger a blackout or place an EMP. A blackout makes it harder for Red to see; an EMP temporarily blocks nearby hacks and activates devices."],
     ["Watch the match", "The HUD shows your security resources, time, and server progress. Use the radar to track detected hackers and respond when an extraction starts."],
   ],
@@ -123,7 +123,7 @@ const touchTutorialText = {
   },
   blue: {
     "Radar and guards": "Tap a guard on radar to possess it. Move the movement joystick farther to walk faster, or fully outward to run. Push the aim joystick fully to fire. Tap Release to return to radar.",
-    "Counter Red": "Tap hacked cameras or lasers to restore them, or open doors to close them. Tap an extracting server to start a counterhack challenge. Security actions use shared charges.",
+    "Counter Red": "Tap hacked cameras or lasers to restore them, or open doors to close them. Tap an extracting server to start a counterhack challenge. While possessing a guard, aim at a target and tap Action. Use the movement joystick during a counterhack.",
   },
 };
 let tutorialStep = 0;
@@ -779,9 +779,10 @@ function beginContextAction(disposeTagged = false, hackFallback = false) {
   }
   const canControlCharacter = myTeam === "red" ? snap.me.alive : myTeam === "blue" && snap.me.possessed;
   if (canControlCharacter && !isRadar() && !spaceCorpseAction) {
-    const entity = myTeam === "red" ? snap.me : snap.me.guard;
     if (!hackFallback) {
-      act("reload");
+      const target = myTeam === "blue" ? blueShooterCounterTarget(toWorld(mouse.x, mouse.y)) : null;
+      if (target) act(target.kind, { id: target.id });
+      else act("reload");
     } else {
       const point = toWorld(mouse.x, mouse.y);
       if (myTeam === "red") {
@@ -817,10 +818,10 @@ addEventListener("keydown", (e) => {
   if (minigame) {
     if (e.code === "Escape") {
       finishMinigame(false, "You gave up the challenge.");
-    } else if (minigame.purpose === "extraction" &&
+    } else if (minigame.movable &&
         ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"].includes(e.code)) {
       keys[e.code] = true;
-    } else if (minigame.purpose === "extraction" && e.key === "Shift") {
+    } else if (minigame.movable && e.key === "Shift") {
       keys.Shift = true;
     }
     e.preventDefault();
@@ -1420,7 +1421,7 @@ const isRadar = () =>
     (myTeam === "red" && (redRadar || !snap.me.alive)) ||
     (myTeam === "spectator" && redRadar));
 
-// Send input about 30 times per second. During extraction, movement stays available
+// Send input about 30 times per second. During in-world challenges, movement stays available
 // while firing and other actions are disabled; other minigames stop movement too.
 function sendInput(fireNow = false) {
   if (!snap || !map) {
@@ -1430,7 +1431,7 @@ function sendInput(fireNow = false) {
   const my = Math.max(-1, Math.min(1, touch.moveY + ((keys.KeyS || keys.ArrowDown) ? 1 : 0) - ((keys.KeyW || keys.ArrowUp) ? 1 : 0)));
   const run = touch.run || !!(keys.ShiftLeft || keys.ShiftRight || keys.Shift);
   if (minigame) {
-    const moving = minigame.purpose === "extraction";
+    const moving = minigame.movable;
     const self = myTeam === "red" || myTeam === "spectator" ? snap.me : snap.me.guard;
     send({
       t: "input",
@@ -1526,7 +1527,7 @@ function hackClick(w, notifyNoCharges = false, notifyMiss = false) {
 // Blue can counter nearby hacked devices or extraction from a possessed guard's view.
 function blueShooterCounterTarget(w) {
   let best = null;
-  let distance = 70;
+  let distance = Infinity;
   const consider = (kind, id, x, y, radius = 55) => {
     const candidate = Math.hypot(w.x - x, w.y - y);
     if (candidate <= radius && candidate < distance) {
@@ -1641,8 +1642,11 @@ function startMinigame(message) {
     respawnSpawn = null;
     return;
   }
+  const movable = message.purpose === "extraction" ||
+    (message.purpose === "counterhack" && myTeam === "blue" &&
+      snap && snap.me.possessed && snap.me.guard && !isRadar());
   closeMinigame();
-  if (message.purpose !== "extraction") {
+  if (!movable) {
     for (const key in keys) keys[key] = false;
   }
   mouse.down = false;
@@ -1679,12 +1683,12 @@ function startMinigame(message) {
   }[message.game];
   if ($("game").classList.contains("touch-mode")) {
     $("minigameInstructions").textContent = touchInstructions[message.game] +
-      (message.purpose === "extraction" ? " Move with joystick." : "");
+      (movable ? " Move with joystick." : "");
   } else {
     $("minigameInstructions").textContent = instructions[message.game] +
-      (message.purpose === "extraction" ? " Move with WASD while playing." : "");
+      (movable ? " Move with WASD while playing." : "");
   }
-  minigame = { purpose: message.purpose, id: message.id, server: message.server, spawn: respawnSpawn, started: performance.now(), seconds: message.seconds };
+  minigame = { purpose: message.purpose, id: message.id, server: message.server, spawn: respawnSpawn, started: performance.now(), seconds: message.seconds, movable };
   const spawn = minigame.spawn;
   minigame.game = new MouseMinigame(
     $("minigameCanvas"), message.game, message.seconds, finishMinigame,
@@ -1700,13 +1704,13 @@ function startMinigame(message) {
     isTouchMode(),
   );
   // The extraction window is small, so give its maze a wider path.
-  if (message.purpose === "extraction") minigame.game.mazeRadius = 22;
+  if (movable) minigame.game.mazeRadius = 22;
   $("minigameProgress").classList.toggle("hidden", message.purpose !== "extraction");
   $("cmTimer").classList.remove("hidden", "timer-invisible");
-  $("counter").classList.toggle("extraction-overlay", message.purpose === "extraction");
+  $("counter").classList.toggle("extraction-overlay", !!movable);
   $("counter").classList.toggle("transparent-minigame", message.purpose !== "respawn");
-  $("counter").classList.toggle("opaque-counterhack", myTeam === "blue" && message.purpose === "counterhack");
-  $("game").classList.toggle("extraction-active", message.purpose === "extraction");
+  $("counter").classList.toggle("opaque-counterhack", myTeam === "blue" && message.purpose === "counterhack" && !movable);
+  $("game").classList.toggle("extraction-active", !!movable);
   $("counter").classList.remove("hidden");
 }
 
@@ -2567,8 +2571,8 @@ function chargeCells(status, color) {
 
 function updateTouchControls() {
   const active = lobby && lobby.phase === "playing";
-  const extraction = minigame && minigame.purpose === "extraction";
-  const blocked = minigame && !extraction;
+  const inWorldChallenge = minigame && minigame.movable;
+  const blocked = minigame && !inWorldChallenge;
   const radar = isRadar();
   const canMove = myTeam === "spectator" || (myTeam === "red" && snap.me.alive) ||
     (myTeam === "blue" && !!snap.me.possessed);
@@ -2580,14 +2584,14 @@ function updateTouchControls() {
   $("touchShoot").classList.toggle("hidden", !canAim);
   if (!canAim && touch.shootPointer !== null) resetTouchShoot();
   if (!canAim && (touch.aimActive || touch.aimJoystick !== null)) resetTouchAim();
-  $("touchRadar").classList.toggle("hidden", !!extraction || !(myTeam === "spectator" ||
+  $("touchRadar").classList.toggle("hidden", !!inWorldChallenge || !(myTeam === "spectator" ||
     (myTeam === "red" && snap.me.alive) || (myTeam === "blue" && snap.me.possessed)));
   $("touchRadar").textContent = myTeam === "blue" ? "Release" : "Radar";
-  $("touchItem").classList.toggle("hidden", !!extraction || radar || !character);
-  $("touchContext").classList.toggle("hidden", !!extraction || radar || !character);
+  $("touchItem").classList.toggle("hidden", !!inWorldChallenge || radar || !character);
+  $("touchContext").classList.toggle("hidden", !!inWorldChallenge || radar || !character);
   const padEntity = myTeam === "red" ? snap.me : myTeam === "blue" ? snap.me.guard : null;
   const hasPad = !!padEntity && (padEntity.hasPad || padEntity.padSet);
-  $("touchPad").classList.toggle("hidden", !!extraction || radar || !character || !hasPad);
+  $("touchPad").classList.toggle("hidden", !!inWorldChallenge || radar || !character || !hasPad);
   if (hasPad) $("touchPad").textContent = padEntity.padSet ? "Teleport" : "Drop pad";
 }
 
@@ -2667,7 +2671,7 @@ function updateHud() {
       ? (bluePlacement === "emp"
         ? "EMP armed: click a point on the radar to place it (EMP button cancels)"
         : "Radar: right-click anywhere to alert guards | left-click objects/guards to interact | scroll zoom, drag pan")
-      : "Guard: WASD move, Shift run, Space reload, left click use, 1–5 or wheel select | Tab releases guard";
+      : "Guard: WASD move, Shift run, Space counterhack at cursor or reload, left click use | Tab releases guard";
   }
   if (isTouchMode()) {
     if (myTeam === "red" && !me.alive) {
