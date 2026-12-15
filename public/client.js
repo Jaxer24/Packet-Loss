@@ -255,6 +255,7 @@ const SFX_FILES = {
   shot: "Gunshot Sound Effect.mp3",
   whoosh: "Sci Fi Whoosh Sound Effect.mp3",
   grenade: "Grenade sound Effect.mp3",
+  knife: "knife swish.mp3",
 };
 const sfxAudio = {};
 for (const [name, file] of Object.entries(SFX_FILES)) {
@@ -277,6 +278,7 @@ function soundGain(x, y, from) {
 function snapshotSounds(prev, next) {
   const listener = myTeam === "blue" ? next.me.guard : next.me;
   const maxId = Math.max(0, ...(next.bullets || []).map((b) => b.i || 0),
+    ...(next.knifeSwings || []).map((s) => s.i || 0),
     ...(next.boom || []).map((b) => b.i || 0));
   if (!prev || maxId < lastFxId - 50) {
     lastFxId = maxId;
@@ -288,6 +290,9 @@ function snapshotSounds(prev, next) {
       shots++;
       playSfx("shot", soundGain(b.x, b.y, listener));
     }
+  }
+  for (const swing of next.knifeSwings || []) {
+    if (swing.i > lastFxId) playSfx("knife", soundGain(swing.x, swing.y, listener));
   }
   for (const boom of next.boom || []) {
     if (boom.i > lastFxId) playSfx("grenade", soundGain(boom.x, boom.y, listener));

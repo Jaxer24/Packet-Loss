@@ -1284,6 +1284,7 @@ class Game {
       }
       e.nextShot = t + KNIFE_COOLDOWN_SECONDS;
       this.knifeSwings.push({
+        id: ++this.fxSeq,
         x: e.x,
         y: e.y,
         angle: a,
@@ -2197,7 +2198,7 @@ class Game {
           (swing.source === v || (v.team === "red" && swing.source.kind === "red") ||
             see(swing.x, swing.y)))
         .map((swing) => ({
-          x: swing.x, y: swing.y, angle: swing.angle,
+          i: swing.id, x: swing.x, y: swing.y, angle: swing.angle,
           radius: KNIFE_RANGE, halfAngle: KNIFE_HALF_ANGLE,
         })),
       grenades: this.grenades
