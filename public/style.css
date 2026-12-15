@@ -171,7 +171,7 @@ canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
 #touchAimJoystick { position: relative; }
 #game.touch-mode #touchAimJoystick { width: 96px; height: 96px; }
 #touchAimStick { width: 40px; height: 40px; }
-#touchAimStick { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 10px; font-weight: 700; pointer-events: none; }
+#touchStick, #touchAimStick { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 10px; font-weight: 700; pointer-events: none; }
 #touchWeaponControls, #touchMovementControls { position: absolute; bottom: 12px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 #touchWeaponControls { right: 12px; display: grid; grid-template-columns: auto auto; align-items: end; gap: 6px 8px; }
 #touchMovementControls { left: 12px; align-items: flex-start; }
