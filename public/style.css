@@ -4,6 +4,8 @@ body.touch-mode .controls-art { display: none; }
 body.touch-mode .controls-touch { display: block; width: 100%; max-height: 680px; object-fit: contain; }
 #teamControlsBody .controls-touch { max-height: 430px; }
 body { margin: 0; background: #080b10; color: #d7e0ea; font-family: Consolas, "Courier New", monospace; overflow: hidden; scrollbar-width: thin; scrollbar-color: #2fd17a #0e151e; }
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 * { scrollbar-width: thin; scrollbar-color: #2fd17a #0e151e; }
 ::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-track { background: #0e151e; border-left: 1px solid #2c3a4d; box-shadow: inset 0 0 6px #000; }
