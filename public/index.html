@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Packet Loss</title>
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="style.css?v=feedback-1">
+  <link rel="stylesheet" href="style.css?v=touch-39">
 </head>
 <body>
   <audio id="backgroundMusic" src="EXITUS%20-%20Dark%20Techno%20Industrial%20-%20Copyright%20Free%20Music.mp3" loop preload="none"></audio>
@@ -15,6 +15,11 @@
       <button id="musicToggle" class="alt small" type="button">Pause music</button>
       <label for="musicVolume">Music volume: <span id="musicVolumeValue">5%</span></label>
       <input id="musicVolume" type="range" min="0" max="100" step="1" value="5">
+      <div id="touchLayoutSetting">
+        <div class="hud-heading">Touch controls</div>
+        <button id="touchLayoutToggle" class="alt small" type="button"></button>
+        <div id="touchLayoutStatus" role="status"></div>
+      </div>
       <div id="teamControls">
         <div class="hud-heading">Controls</div>
         <div id="teamControlsBody">Join a team to view controls.</div>
@@ -59,8 +64,8 @@
       <p>Lobby code: <strong id="lobbyCode"></strong></p>
       <p id="lobbyPrivacy"></p>
       <button id="btnPrivacy" class="alt small hidden"></button>
-      <button id="btnHardMode" class="alt small hidden" aria-describedby="hardModeHelp" data-tooltip="Hard mode enables recoil, aggressive guards during extraction, and harder minigames over time.">Hard mode: OFF</button>
-      <span id="hardModeHelp" class="hidden">Hard mode enables recoil, aggressive guards during extraction, and harder minigames over time.</span>
+      <button id="btnHardMode" class="alt small hidden" aria-describedby="hardModeHelp" data-tooltip="Click to cycle Easy / Normal / Hard. Easy: guards are weaker and less alert, you hit harder, hacks are faster. Hard: recoil, aggressive guards during extraction, harder minigames.">Difficulty: Normal</button>
+      <span id="hardModeHelp" class="hidden">Cycle Easy, Normal or Hard difficulty. Easy: weaker, less alert guards, stronger player, faster hacks. Hard: recoil, aggressive guards, harder minigames.</span>
       <details class="lobby-guide">
         <summary>Team Goals &amp; Controls</summary>
         <div class="lobby-team-guides">
@@ -68,11 +73,15 @@
             <h3>RED - HACKERS</h3>
             <p class="lobby-goal"><strong>Goal: Hack servers</strong></p>
             <img class="controls-art" src="keys/Red%20Controls.png" alt="Red controls: WASD or arrow keys to walk, Shift to run, Tab for radar, Space to reload or interact with corpses, mouse wheel to select items, left mouse to use item, and right mouse to hack devices">
+            <img class="controls-touch" src="Mobile%20Controls%20Red.png" alt="Red mobile controls: movement joystick to move, aim joystick and Shoot to aim and fire, weapon card to switch equipment or hold to reload, Action to hack, steal a nametag, or dispose of a body, and Radar to open the map">
+          
           </div>
           <div class="lobby-guide-team blue" id="lobbyBlueControls">
             <h3>BLUE - SECURITY</h3>
             <p class="lobby-goal"><strong>Goal: Protect servers</strong></p>
             <img class="controls-art" src="keys/Blue%20Controls.png" alt="Blue controls: WASD or arrow keys to walk, Shift to run, Tab for radar, Space to reload, mouse wheel to select items, left mouse to use or alert, and right mouse to counter-hack a device">
+            <img class="controls-touch" src="Mobile%20Controls%20Blue.png" alt="Blue mobile controls: tap a guard on radar to possess it, movement joystick to move, aim joystick and Shoot to aim and fire, weapon card to switch equipment or hold to reload, Action to counterhack at the cursor, Release to return to radar, and EMP and Blackout on radar">
+          
           </div>
         </div>
       </details>
@@ -111,7 +120,10 @@
     <div id="log" role="log" aria-live="polite" aria-label="Game notifications"></div>
     <div id="hint" aria-label="Contextual controls"></div>
     <aside id="tutorial" class="hidden" aria-label="Tutorial">
-      <div id="tutorialProgress" class="hud-heading"></div>
+      <div class="tutorial-header">
+        <div id="tutorialProgress" class="hud-heading"></div>
+        <button id="tutorialCollapse" class="alt small" type="button" aria-expanded="true">Hide</button>
+      </div>
       <h3 id="tutorialTitle"></h3>
       <p id="tutorialText"></p>
       <div class="tutorial-actions">
@@ -124,14 +136,31 @@
       <div id="equipmentQuick" aria-label="Equipped item"></div>
       <div id="chargeQuick" aria-label="Hacking charges"></div>
     </div>
+    <div id="touchControls" aria-label="Touch controls">
+      <div id="touchWeaponControls">
+        <div id="touchActions">
+          <button id="touchItem" type="button" aria-label="Cycle equipment"></button>
+          <button id="touchPad" type="button" class="hidden"></button>
+          <button id="touchContext" type="button">Action</button>
+        </div>
+        <div id="touchAimJoystick" role="application" aria-label="Aim joystick; drag to aim; use the Shoot button to fire"><span id="touchAimStick">AIM</span></div>
+      </div>
+      <button id="touchShoot" type="button" aria-label="Shoot; tap for one shot, hold to spray and drag to aim">Shoot</button>
+      <div id="touchMovementControls">
+        <button id="touchRadar" type="button">Radar</button>
+        <div id="touchJoystick" role="application" aria-label="Movement joystick; push fully to run"><span id="touchStick">MOVE</span></div>
+      </div>
+    </div>
     <div id="counter" class="overlay hidden">
       <div class="card minigame-card">
         <h2 id="minigameTitle">MINIGAME</h2>
         <p id="minigameInstructions"></p>
         <p id="minigameProgress" class="hidden"></p>
         <canvas id="minigameCanvas" width="400" height="240"></canvas>
-        <p id="cmTimer"><span id="cmTimeLabel">Time left</span>: <span id="cmTime"></span>s</p>
-        <button id="minigameCancel" class="alt">Give up</button>
+        <div class="minigame-actions">
+          <p id="cmTimer"><span id="cmTimeLabel">Time left</span>: <span id="cmTime"></span>s</p>
+          <button id="minigameCancel" class="alt">Give up</button>
+        </div>
       </div>
     </div>
     <div id="endOverlay" class="overlay hidden">
@@ -145,10 +174,11 @@
     </div>
   </section>
 
-  <script src="minigames.js?v=maze-click-28"></script>
+  <script src="minigames.js?v=touch-8"></script>
   <script src="wall-destruction.js?v=1"></script>
   <script src="camera-visibility.js?v=1"></script>
   <script src="drawing.js?v=1"></script>
-  <script src="client.js?v=feedback-1"></script>
+  <script src="client.js?v=touch-46"></script>
 </body>
 </html>
+

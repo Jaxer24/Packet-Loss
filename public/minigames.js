@@ -5,13 +5,15 @@ const MAZE_TRAIL_SPEED = 90;
 const GATE_SPEED = 175;
 const METEOR_SPEED_MULTIPLIER = 1.25;
 const CHASING_GHOST_SPEED = 70;
+const GHOST_SAFE_SECONDS = 2;
 const FINISH_MINIGAMES = new Set(["maze", "pacman", "routing"]);
 
 class MouseMinigame {
-  constructor(canvas, type, seconds, finish, onStart = () => {}, entrySeconds = null, difficulty = 0) {
+  constructor(canvas, type, seconds, finish, onStart = () => {}, entrySeconds = null, difficulty = 0, touchMode = false) {
     this.canvas = canvas;
     this.ctx = canvas.getContext("2d");
     this.type = type;
+    this.touchMode = touchMode;
     this.seconds = seconds;
     this.entrySeconds = entrySeconds;
     this.difficulty = Math.max(0, Math.min(1, difficulty));
@@ -20,8 +22,11 @@ class MouseMinigame {
     this.started = performance.now();
     this.playStarted = null;
     this.pointer = null;
+    this.pointerId = null;
+    this.pointerType = null;
     this.ended = false;
     this.finishBased = FINISH_MINIGAMES.has(type);
+    this.mazeRadius = MAZE_PATH_RADIUS;
     this.completedMazes = 0;
     this.completedRoutes = 0;
     this.mazeIndex = 0;
@@ -42,8 +47,11 @@ class MouseMinigame {
     this.routeIndex = 0;
     this.onMove = this.onMove.bind(this);
     this.onDown = this.onDown.bind(this);
+    this.onPointerEnd = this.onPointerEnd.bind(this);
     canvas.addEventListener("pointerdown", this.onDown);
     window.addEventListener("pointermove", this.onMove);
+    window.addEventListener("pointerup", this.onPointerEnd);
+    window.addEventListener("pointercancel", this.onPointerEnd);
   }
 
   createMaze(start) {
@@ -81,7 +89,13 @@ class MouseMinigame {
   }
 
   onDown(event) {
-    if (this.ended || this.playStarted !== null || event.button !== 0) return;
+    if (this.ended || event.button !== 0) return;
+    if (this.playStarted !== null) {
+      if (this.pointerType !== "touch" || this.pointerId !== null || event.pointerType !== "touch") return;
+      this.pointerId = event.pointerId;
+      this.onMove(event);
+      return;
+    }
     if (this.remainingSeconds() <= 0) return this.end(false, this.timeoutReason());
     const position = this.eventPosition(event);
     if (position.x < 0 || position.x > this.canvas.width ||
@@ -89,12 +103,14 @@ class MouseMinigame {
     if (this.type === "maze") this.createMaze(position);
     if (this.type === "orbit") this.orbitOrigin = position;
     if (this.type === "scanner") this.scannerOrigin = position;
+    this.pointerId = event.pointerId;
+    this.pointerType = event.pointerType;
     this.pointer = position;
     this.beginPlaying();
   }
 
   onMove(event) {
-    if (this.ended || this.playStarted === null) return;
+    if (this.ended || this.playStarted === null || event.pointerId !== this.pointerId) return;
     const next = this.eventPosition(event);
     if (this.type !== "maze") {
       next.x = Math.max(0, Math.min(this.canvas.width, next.x));
@@ -115,9 +131,9 @@ class MouseMinigame {
         if (!this.onMazePath(point)) return this.end(false, "Your cursor left the maze path.");
         if (this.onMazeTrail(point, trail)) return this.end(false, "Your cursor touched the red trail.");
         let target = this.maze[this.mazeIndex + 1];
-        // The inside edge of a 30-pixel path can pass sqrt(2) * 15 from a corner.
+        // The inside edge of the path can pass sqrt(2) * its radius from a corner.
         while (target && Math.hypot(point.x - target.x, point.y - target.y) <=
-            (this.mazeIndex === this.maze.length - 2 ? 10 : Math.SQRT2 * 15)) {
+            (this.mazeIndex === this.maze.length - 2 ? this.mazeRadius * 0.75 : Math.SQRT2 * this.mazeRadius)) {
           this.mazeIndex++;
           target = this.maze[this.mazeIndex + 1];
         }
@@ -143,10 +159,17 @@ class MouseMinigame {
     }
   }
 
+  onPointerEnd(event) {
+    if (!this.ended && this.pointerType === "touch" && event.pointerId === this.pointerId) {
+      if (this.type === "maze") this.end(false, "Keep your finger on the maze until it finishes.");
+      else this.pointerId = null;
+    }
+  }
+
   beginPlaying() {
     if (this.playStarted !== null) return;
     this.playStarted = performance.now();
-    this.ghostUpdatedAt = this.playStarted;
+    this.ghostUpdatedAt = this.playStarted + GHOST_SAFE_SECONDS * 1000;
     this.onStart();
   }
 
@@ -160,17 +183,17 @@ class MouseMinigame {
   }
 
   onMazePath(point) {
-    return this.onMazeTrail(point, this.maze);
+    return this.onMazeTrail(point, this.maze, this.mazeRadius);
   }
 
-  onMazeTrail(point, path) {
+  onMazeTrail(point, path, radius = MAZE_PATH_RADIUS) {
     return path.slice(1).some((end, i) => {
       const start = path[i];
       const dx = end.x - start.x, dy = end.y - start.y;
       const length = dx * dx + dy * dy;
       const t = length === 0 ? 0
         : Math.max(0, Math.min(1, ((point.x - start.x) * dx + (point.y - start.y) * dy) / length));
-      return Math.hypot(point.x - start.x - t * dx, point.y - start.y - t * dy) <= MAZE_PATH_RADIUS;
+      return Math.hypot(point.x - start.x - t * dx, point.y - start.y - t * dy) <= radius;
     });
   }
 
@@ -199,15 +222,21 @@ class MouseMinigame {
 
   timeoutReason() {
     return this.playStarted === null
-      ? "Time ran out before you clicked to start."
+      ? `Time ran out before you ${this.touchMode ? "tapped" : "clicked"} to start.`
       : "Time ran out before the challenge was completed.";
+  }
+
+  destroy() {
+    this.ended = true;
+    this.canvas.removeEventListener("pointerdown", this.onDown);
+    window.removeEventListener("pointermove", this.onMove);
+    window.removeEventListener("pointerup", this.onPointerEnd);
+    window.removeEventListener("pointercancel", this.onPointerEnd);
   }
 
   end(success, reason = "") {
     if (this.ended) return;
-    this.ended = true;
-    this.canvas.removeEventListener("pointerdown", this.onDown);
-    window.removeEventListener("pointermove", this.onMove);
+    this.destroy();
     this.finish(success, reason);
   }
 
@@ -224,7 +253,8 @@ class MouseMinigame {
       ctx.fillStyle = "#fff";
       ctx.font = "bold 16px Consolas, monospace";
       ctx.textAlign = "center";
-      ctx.fillText("CLICK ANYWHERE TO START", this.canvas.width / 2, this.canvas.height / 2);
+      ctx.fillText(this.touchMode ? "TAP ANYWHERE TO START" : "CLICK ANYWHERE TO START",
+        this.canvas.width / 2, this.canvas.height / 2);
       return;
     }
     if (this.type === "maze") {
@@ -281,28 +311,32 @@ class MouseMinigame {
         }
       }
     } else if (this.type === "pacman") {
-      const ghost = this.chasingGhost;
-      const dx = this.pointer.x - ghost.x, dy = this.pointer.y - ghost.y;
-      const distance = Math.hypot(dx, dy);
-      const step = Math.min(distance, Math.max(0, now - this.ghostUpdatedAt) / 1000 *
-        CHASING_GHOST_SPEED * (1 + this.difficulty * 0.7));
-      if (distance > 0) {
-        ghost.x += dx / distance * step;
-        ghost.y += dy / distance * step;
-      }
-      this.ghostUpdatedAt = now;
       for (const dot of this.dots) {
         if (!dot.taken && this.pointer && Math.hypot(this.pointer.x - dot.x, this.pointer.y - dot.y) < 13) dot.taken = true;
         ctx.fillStyle = dot.taken ? "#263548" : "#ffe98a";
         ctx.beginPath(); ctx.arc(dot.x, dot.y, 4, 0, Math.PI * 2); ctx.fill();
       }
+      const safe = elapsed < GHOST_SAFE_SECONDS;
+      const ghostElapsed = Math.max(0, elapsed - GHOST_SAFE_SECONDS);
+      const ghost = this.chasingGhost;
+      if (!safe) {
+        const dx = this.pointer.x - ghost.x, dy = this.pointer.y - ghost.y;
+        const distance = Math.hypot(dx, dy);
+        const step = Math.min(distance, Math.max(0, now - this.ghostUpdatedAt) / 1000 *
+          CHASING_GHOST_SPEED * (1 + this.difficulty * 0.7));
+        if (distance > 0) {
+          ghost.x += dx / distance * step;
+          ghost.y += dy / distance * step;
+        }
+        this.ghostUpdatedAt = now;
+      }
       for (let i = 0; i < 3; i++) {
         const ghostSpeed = 1 + this.difficulty * 0.7;
-        const x = i === 0 ? ghost.x : 200 + Math.sin(elapsed * ghostSpeed * (0.9 + i * 0.18) + i * 2.1) * (155 - i * 20);
-        const y = i === 0 ? ghost.y : 120 + Math.cos(elapsed * ghostSpeed * (1.1 + i * 0.22) + i * 1.7) * (80 - i * 12);
-        ctx.fillStyle = ["#ff5c7a", "#8a7dff", "#5ab0ff"][i];
+        const x = i === 0 ? ghost.x : 200 + Math.sin(ghostElapsed * ghostSpeed * (0.9 + i * 0.18) + i * 2.1) * (155 - i * 20);
+        const y = i === 0 ? ghost.y : 120 + Math.cos(ghostElapsed * ghostSpeed * (1.1 + i * 0.22) + i * 1.7) * (80 - i * 12);
+        ctx.fillStyle = safe ? "#315cff" : ["#ff5c7a", "#8a7dff", "#5ab0ff"][i];
         ctx.beginPath(); ctx.arc(x, y, 12, Math.PI, 0); ctx.lineTo(x + 12, y + 12); ctx.lineTo(x, y + 7); ctx.lineTo(x - 12, y + 12); ctx.closePath(); ctx.fill();
-        if (this.pointer && Math.hypot(this.pointer.x - x, this.pointer.y - y) < 20) return this.end(false, "A ghost caught your cursor.");
+        if (!safe && this.pointer && Math.hypot(this.pointer.x - x, this.pointer.y - y) < 20) return this.end(false, "A ghost caught your cursor.");
       }
       if (this.dots.every((dot) => dot.taken)) return this.end(true);
     } else if (this.type === "routing") {
