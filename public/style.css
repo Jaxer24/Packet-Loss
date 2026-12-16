@@ -14,6 +14,10 @@ input, textarea { -webkit-user-select: text; user-select: text; -webkit-touch-ca
 ::-webkit-scrollbar-corner { background: #0e151e; }
 .hidden { display: none !important; }
 .screen { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+#auth, #lobby { padding: 12px 0 calc(44px + env(safe-area-inset-bottom, 0px)); }
+#auth .card, #lobby .card.wide { max-height: 100%; overflow: auto; }
+.portfolio-footer { position: absolute; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); text-align: center; font-size: 13px; }
+.portfolio-footer a { color: #6ff2a8; }
 #game { display: block; }
 .card { background: #121923; border: 1px solid #2c3a4d; border-radius: 8px; padding: 22px 26px; width: 360px; max-width: 94vw; }
 .card.wide { width: 720px; max-height: 94vh; overflow: auto; }
